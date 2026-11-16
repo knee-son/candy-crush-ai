@@ -1,0 +1,60 @@
+{
+  "meta": {
+    "level": 147,
+    "lives_shown": 1,
+    "moves": 20,
+    "star_thresholds": "unknown (3 stars on progress bar)",
+    "theme": "marshmallows roasting over fire",
+    "notes": "Transcribed from a screenshot. Swirl layer counts are estimates from color shading (light pink = 1, pink/red = 2, deep red = 3, pink/cream = 3). Tweak them so the total matches the 66 goal in your game."
+  },
+  "objectives": [
+    { "type": "clear_blocker", "blocker": "swirl", "count": 66 }
+  ],
+  "legend": {
+    "B": { "type": "candy", "color": "blue" },
+    "O": { "type": "candy", "color": "orange" },
+    "G": { "type": "candy", "color": "green" },
+    "P": { "type": "candy", "color": "purple" },
+    "S1": { "type": "blocker", "kind": "swirl", "layers": 1 },
+    "S2": { "type": "blocker", "kind": "swirl", "layers": 2 },
+    "S3": { "type": "blocker", "kind": "swirl", "layers": 3 },
+    "S4": { "type": "blocker", "kind": "swirl", "layers": 4 },
+    "S5": { "type": "blocker", "kind": "swirl", "layers": 5 },
+    "D": { "type": "blocker", "kind": "dark_spiral", "layers": 1, "notes": "black concentric square with white center; destroyable by clearing candy. powers can destroy but does not propagate through" },
+    "X": { "type": "void", "notes": "not a playable cell" }
+  },
+  "candy_colors": ["blue", "orange", "green", "purple"],
+  "spawners": {
+    "notes": "Candy cannons sit above every column of the main board and appear to drop striped candies (plus normal candies).",
+    "main_board": [
+      { "column": 0, "spawns": ["striped", "normal"] },
+      { "column": 1, "spawns": ["striped", "normal"] },
+      { "column": 2, "spawns": ["striped", "normal"] },
+      { "column": 3, "spawns": ["striped", "normal"] },
+      { "column": 4, "spawns": ["striped", "normal"] }
+    ]
+  },
+  "boards": {
+    "main": {
+      "width": 5,
+      "height": 7,
+      "origin": "row 0 = top, column 0 = left",
+      "grid": [
+        ["X", "X", "B",  "O",  "G",  "O",  "G", "X", "X"],
+        ["X", "X", "P",  "G",  "B",  "P",  "P", "X", "X"],
+        ["S3", "X", "B",  "G",  "B",  "P",  "O", "X", "S3"],
+        ["S4", "X", "B",  "B",  "P",  "B",  "P", "X", "S4"],
+        ["S4", "X", "S3", "S3", "S3", "S3", "S3", "X", "S4"],
+        ["S4", "X", "S3", "S3", "S5", "S3", "S3", "X", "S4"],
+        ["S2", "X", "D",  "D",  "D",  "D",  "D", "X", "S2"]
+      ]
+    }
+  },
+  "boosters": [
+    { "name": "switch_hand", "count": 3 },
+    { "name": "ufo", "count": 6 },
+    { "name": "lollipop_hammer", "count": 9 },
+    { "name": "party_popper", "count": 1 },
+    { "name": "color_brush", "count": 1 }
+  ]
+}

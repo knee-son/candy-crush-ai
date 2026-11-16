@@ -1,0 +1,453 @@
+import { newId } from './level.js';
+
+export const key = (x, y) => `${x},${y}`;
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+export const SCORE = { candy: 60, swirlLayer: 100, dark: 200, special: 120 };
+
+export function cloneCells(cells) {
+  return cells.map((row) =>
+    row.map((c) => ({ ...c, candy: c.candy ? { ...c.candy } : null, blocker: c.blocker ? { ...c.blocker } : null })),
+  );
+}
+
+const inBounds = (cells, x, y) => y >= 0 && y < cells.length && x >= 0 && x < cells[0].length;
+const matchColor = (cells, x, y) => {
+  const c = inBounds(cells, x, y) ? cells[y][x] : null;
+  return c?.candy && c.candy.special !== 'bomb' && c.candy.special !== 'armed' ? c.candy.color : null;
+};
+
+const isDark = (cell) => cell?.blocker?.kind === 'dark_spiral';
+
+/**
+ * Cells a striped beam reaches from (x, y) going in one direction. Voids are skipped;
+ * a dark spiral takes the hit but stops the beam ("does not propagate through").
+ */
+function beamLine(cells, x, y, dx, dy) {
+  const out = [];
+  for (let i = x + dx, j = y + dy; inBounds(cells, i, j); i += dx, j += dy) {
+    if (cells[j][i].void) continue;
+    out.push([i, j]);
+    if (isDark(cells[j][i])) break;
+  }
+  return out;
+}
+
+/** Full beam through (x, y) plus the column/row extent for drawing it. */
+function beam(cells, x, y, dir) {
+  const [dx, dy] = dir === 'h' ? [1, 0] : [0, 1];
+  const a = beamLine(cells, x, y, -dx, -dy);
+  const b = beamLine(cells, x, y, dx, dy);
+  const all = [...a, [x, y], ...b];
+  const idx = dir === 'h' ? 0 : 1;
+  const span = all.map((c) => c[idx]);
+  return { cells: all, event: { type: 'beam', dir, x, y, from: Math.min(...span), to: Math.max(...span) } };
+}
+
+/** Finds runs of 3+ and merges touching runs of one color into groups (for L/T shapes). */
+export function findGroups(cells) {
+  const H = cells.length;
+  const W = cells[0].length;
+  const runs = [];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; ) {
+      const col = matchColor(cells, x, y);
+      let e = x;
+      while (col && matchColor(cells, e + 1, y) === col) e++;
+      if (col && e - x >= 2) runs.push({ dir: 'h', color: col, cells: range(x, e).map((i) => [i, y]) });
+      x = e + 1;
+    }
+  }
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; ) {
+      const col = matchColor(cells, x, y);
+      let e = y;
+      while (col && matchColor(cells, x, e + 1) === col) e++;
+      if (col && e - y >= 2) runs.push({ dir: 'v', color: col, cells: range(y, e).map((i) => [x, i]) });
+      y = e + 1;
+    }
+  }
+
+  // 2x2 squares of one colour (they make a fish). Treated like runs so they merge with touching lines.
+  for (let y = 0; y < H - 1; y++) {
+    for (let x = 0; x < W - 1; x++) {
+      const col = matchColor(cells, x, y);
+      if (col && matchColor(cells, x + 1, y) === col && matchColor(cells, x, y + 1) === col && matchColor(cells, x + 1, y + 1) === col) {
+        runs.push({ dir: 'sq', color: col, cells: [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]] });
+      }
+    }
+  }
+
+  const groups = [];
+  for (const run of runs) {
+    const runKeys = new Set(run.cells.map(([x, y]) => key(x, y)));
+    const touching = groups.filter((g) => g.color === run.color && [...runKeys].some((k) => g.keys.has(k)));
+    const merged = { color: run.color, keys: new Set(runKeys), runs: [run] };
+    for (const g of touching) {
+      g.keys.forEach((k) => merged.keys.add(k));
+      merged.runs.push(...g.runs);
+      groups.splice(groups.indexOf(g), 1);
+    }
+    groups.push(merged);
+  }
+  return groups;
+}
+
+function range(a, b) {
+  const out = [];
+  for (let i = a; i <= b; i++) out.push(i);
+  return out;
+}
+
+function specialForGroup(group, preferKeys) {
+  // Priority: colour bomb (5 in a line) > wrapped (L/T) > striped (4 in a line) > fish (2x2 square).
+  const lines = group.runs.filter((r) => r.dir !== 'sq');
+  const maxLen = Math.max(0, ...lines.map((r) => r.cells.length));
+  const hasH = lines.some((r) => r.dir === 'h');
+  const hasV = lines.some((r) => r.dir === 'v');
+  const hasSquare = group.runs.some((r) => r.dir === 'sq');
+  let type = null;
+  if (maxLen >= 5) type = 'bomb';
+  else if (hasH && hasV) type = 'wrap';
+  else if (maxLen === 4) type = lines.find((r) => r.cells.length === 4).dir === 'h' ? 'v' : 'h';
+  else if (hasSquare) type = 'fish';
+  if (!type) return null;
+
+  let at = preferKeys.find((k) => group.keys.has(k));
+  if (!at && type === 'wrap') {
+    const h = group.runs.find((r) => r.dir === 'h');
+    const v = group.runs.find((r) => r.dir === 'v');
+    const vKeys = new Set(v.cells.map(([x, y]) => key(x, y)));
+    at = h.cells.map(([x, y]) => key(x, y)).find((k) => vKeys.has(k));
+  }
+  if (!at) {
+    const longest = group.runs.reduce((a, b) => (b.cells.length > a.cells.length ? b : a));
+    const [x, y] = longest.cells[Math.floor(longest.cells.length / 2)];
+    at = key(x, y);
+  }
+  const [x, y] = at.split(',').map(Number);
+  return { x, y, type, color: group.color };
+}
+
+/**
+ * Where a fish swims. It goes for the level objective first (swirls here), then other
+ * blockers, then any candy. Cells already being hit are skipped, so several fish released
+ * together pick different targets.
+ */
+function pickFishTarget(cells, queued) {
+  const tiers = [[], [], []];
+  cells.forEach((row, y) =>
+    row.forEach((c, x) => {
+      if (c.void || queued.has(key(x, y))) return;
+      if (c.blocker?.kind === 'swirl') tiers[0].push([x, y]);
+      else if (c.blocker) tiers[1].push([x, y]);
+      else if (c.candy) tiers[2].push([x, y]);
+    }),
+  );
+  const tier = tiers.find((t) => t.length);
+  return tier ? tier[Math.floor(Math.random() * tier.length)] : null;
+}
+
+function mostCommonColor(cells) {
+  const counts = {};
+  cells.flat().forEach((c) => {
+    if (c.candy && c.candy.special !== 'bomb') counts[c.candy.color] = (counts[c.candy.color] || 0) + 1;
+  });
+  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+/**
+ * One cascade step: clear current matches plus any extra hits, set off specials,
+ * damage blockers, and create new specials. Mutates a clone, returns the result.
+ */
+export function resolveStep(inputCells, { preferKeys = [], extraHits = [] } = {}) {
+  const cells = cloneCells(inputCells);
+  const groups = findGroups(cells);
+  const events = [];
+  let score = 0;
+  let swirlLayers = 0;
+
+  const queue = [];
+  const queued = new Set();
+  const push = (x, y) => {
+    if (!inBounds(cells, x, y) || cells[y][x].void) return;
+    const k = key(x, y);
+    if (queued.has(k)) return;
+    queued.add(k);
+    queue.push([x, y]);
+  };
+
+  const creations = groups.map((g) => specialForGroup(g, preferKeys)).filter(Boolean);
+  for (const g of groups) {
+    for (const k of g.keys) {
+      const [x, y] = k.split(',').map(Number);
+      push(x, y);
+      for (const [dx, dy] of DIRS) {
+        if (cells[y + dy]?.[x + dx]?.blocker) push(x + dx, y + dy);
+      }
+    }
+  }
+  extraHits.forEach(([x, y]) => push(x, y));
+  // Wrapped candies that already exploded once go off a second time on the next step.
+  const armed = [];
+  cells.forEach((row, y) => row.forEach((c, x) => c.candy?.special === 'armed' && armed.push([x, y])));
+  armed.forEach(([x, y]) => push(x, y));
+
+  const blast3 = (x, y) => {
+    events.push({ type: 'blast', x, y, r: 1 });
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) push(x + dx, y + dy);
+  };
+
+  while (queue.length) {
+    const [x, y] = queue.shift();
+    const cell = cells[y][x];
+    if (cell.blocker) {
+      cell.blocker.layers -= 1;
+      if (cell.blocker.kind === 'swirl') {
+        swirlLayers += 1;
+        score += SCORE.swirlLayer;
+      } else score += SCORE.dark;
+      events.push({ type: 'layer', x, y, kind: cell.blocker.kind });
+      if (cell.blocker.layers <= 0) cell.blocker = null;
+      continue;
+    }
+    if (!cell.candy) continue;
+    const candy = cell.candy;
+    if (candy.special === 'wrap') {
+      // First explosion: the candy stays on the board, armed for a second blast.
+      cell.candy = { ...candy, special: 'armed' };
+      score += SCORE.special;
+      blast3(x, y);
+      continue;
+    }
+    cell.candy = null;
+    score += SCORE.candy;
+    events.push({ type: 'pop', x, y, color: candy.color });
+    if (candy.special === 'h' || candy.special === 'v') {
+      const b = beam(cells, x, y, candy.special);
+      events.push(b.event);
+      b.cells.forEach(([i, j]) => push(i, j));
+    } else if (candy.special === 'armed') {
+      blast3(x, y);
+    } else if (candy.special === 'fish') {
+      for (let n = 0; n < (candy.fishCount || 1); n++) {
+        const t = pickFishTarget(cells, queued);
+        if (!t) break;
+        const [tx, ty] = t;
+        events.push({ type: 'fish', x, y, tx, ty, color: candy.color });
+        push(tx, ty);
+        if (candy.carry === 'h' || candy.carry === 'v') {
+          const b = beam(cells, tx, ty, candy.carry);
+          events.push(b.event);
+          b.cells.forEach(([i, j]) => push(i, j));
+        } else if (candy.carry === 'wrap') {
+          blast3(tx, ty);
+        }
+      }
+    } else if (candy.special === 'bomb') {
+      const color = mostCommonColor(cells);
+      events.push({ type: 'blast', x, y, r: 0 });
+      cells.forEach((row, j) => row.forEach((c, i) => c.candy?.color === color && push(i, j)));
+    }
+    if (candy.special) score += SCORE.special;
+  }
+
+  for (const s of creations) {
+    const cell = cells[s.y][s.x];
+    if (!cell.candy && !cell.blocker && !cell.noCandy) {
+      cell.candy = { id: newId(), color: s.type === 'bomb' ? null : s.color, special: s.type };
+      events.push({ type: 'create', x: s.x, y: s.y });
+    }
+  }
+
+  return { cells, events, score, swirlLayers, did: groups.length > 0 || extraHits.length > 0 || armed.length > 0 };
+}
+
+/** Prepares a swap of two specials (or a bomb + anything). Returns cells + hits to feed resolveStep. */
+export function comboHits(inputCells, a, b) {
+  const cells = cloneCells(inputCells);
+  const ca = cells[a.y][a.x].candy;
+  const cb = cells[b.y][b.x].candy;
+  const hits = [[a.x, a.y], [b.x, b.y]];
+  const events = [];
+  const addBeam = (x, y, dir) => {
+    if (!inBounds(cells, x, y)) return;
+    const bm = beam(cells, x, y, dir);
+    hits.push(...bm.cells);
+    events.push(bm.event);
+  };
+  const isStripe = (c) => c.special === 'h' || c.special === 'v';
+
+  const bomb = ca.special === 'bomb' ? ca : cb.special === 'bomb' ? cb : null;
+  if (bomb) {
+    const other = bomb === ca ? cb : ca;
+    const otherSpecial = other.special;
+    ca.special = null;
+    cb.special = null;
+    if (otherSpecial === 'bomb') {
+      cells.forEach((row, j) => row.forEach((c, i) => !c.void && hits.push([i, j])));
+      events.push({ type: 'blast', x: b.x, y: b.y, r: 9 });
+    } else {
+      const color = other.color;
+      const convert = isStripe({ special: otherSpecial }) ? 'stripe' : otherSpecial === 'wrap' || otherSpecial === 'fish' ? otherSpecial : null;
+      cells.forEach((row, j) =>
+        row.forEach((c, i) => {
+          if (c.candy?.color !== color) return;
+          if (convert === 'stripe') c.candy.special = Math.random() < 0.5 ? 'h' : 'v';
+          if (convert === 'wrap') c.candy.special = 'wrap';
+          if (convert === 'fish') c.candy.special = 'fish';
+          hits.push([i, j]);
+        }),
+      );
+      events.push({ type: 'blast', x: b.x, y: b.y, r: 0 });
+    }
+    return { cells, hits, events };
+  }
+
+  const sa = ca.special;
+  const sb = cb.special;
+  ca.special = null;
+  cb.special = null;
+  if (sa === 'fish' || sb === 'fish') {
+    // Fish + fish = three fish; fish + striped/wrapped = the fish carries that power to its target.
+    const fish = sa === 'fish' ? ca : cb;
+    const partner = sa === 'fish' ? sb : sa;
+    fish.special = 'fish';
+    if (partner === 'fish') fish.fishCount = 3;
+    else if (partner === 'h' || partner === 'v') fish.carry = partner;
+    else if (partner === 'wrap' || partner === 'armed') fish.carry = 'wrap';
+    return { cells, hits, events };
+  }
+  if (isStripe({ special: sa }) && isStripe({ special: sb })) {
+    addBeam(b.x, b.y, 'h');
+    addBeam(b.x, b.y, 'v');
+  } else if (sa === 'wrap' && sb === 'wrap') {
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) hits.push([b.x + dx, b.y + dy]);
+    events.push({ type: 'blast', x: b.x, y: b.y, r: 2 });
+  } else {
+    // striped + wrapped: three rows and three columns
+    for (let d = -1; d <= 1; d++) {
+      addBeam(b.x, b.y + d, 'h');
+      addBeam(b.x + d, b.y, 'v');
+    }
+  }
+  return { cells, hits: hits.filter(([x, y]) => inBounds(cells, x, y)), events };
+}
+
+export const isComboSwap = (cells, a, b) => {
+  const ca = cells[a.y][a.x].candy;
+  const cb = cells[b.y][b.x].candy;
+  return ca.special === 'bomb' || cb.special === 'bomb' || (!!ca.special && !!cb.special);
+};
+
+export function swapCells(cells, a, b) {
+  const next = cloneCells(cells);
+  const t = next[a.y][a.x].candy;
+  next[a.y][a.x].candy = next[b.y][b.x].candy;
+  next[b.y][b.x].candy = t;
+  return next;
+}
+
+export function randomCandy(level, spawner) {
+  const color = level.colors[Math.floor(Math.random() * level.colors.length)];
+  let special = null;
+  if (spawner?.striped && Math.random() < level.stripedChance) special = Math.random() < 0.5 ? 'h' : 'v';
+  return { id: newId(), color, special };
+}
+
+/** Drops candies down each main column. Blockers split a column into segments; only the top segment refills. */
+export function applyGravity(inputCells, level) {
+  const cells = cloneCells(inputCells);
+  const H = cells.length;
+  let moved = false;
+  for (let x = 0; x < level.W; x++) {
+    if (level.colType[x] !== 'main') continue;
+    let y = 0;
+    while (y < H) {
+      const open = (j) => j < H && !cells[j][x].void && !cells[j][x].blocker && !cells[j][x].noCandy;
+      if (!open(y)) { y++; continue; }
+      const s = y;
+      while (open(y + 1)) y++;
+      const e = y;
+      const candies = [];
+      for (let j = e; j >= s; j--) if (cells[j][x].candy) candies.push(cells[j][x].candy);
+      for (let j = s; j <= e; j++) cells[j][x].candy = null;
+      let j = e;
+      for (const c of candies) {
+        if (cells[j][x].candy !== c) cells[j][x].candy = { ...c, drop: 0 };
+        j--;
+      }
+      const empties = j - s + 1;
+      if (candies.length !== e - s + 1) moved = true;
+      if (s === 0 && level.spawners.has(x)) {
+        for (let k = j; k >= s; k--) {
+          cells[k][x].candy = { ...randomCandy(level, level.spawners.get(x)), drop: empties };
+        }
+      }
+      y = e + 1;
+    }
+  }
+  return { cells, moved };
+}
+
+export function hasMove(cells) {
+  const H = cells.length;
+  const W = cells[0].length;
+  // Any special candy can be tapped to fire it, so its presence alone is a move.
+  if (cells.some((row) => row.some((c) => c.candy?.special))) return true;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (!cells[y][x].candy) continue;
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        const b = { x: x + dx, y: y + dy };
+        if (!inBounds(cells, b.x, b.y) || !cells[b.y][b.x].candy) continue;
+        const a = { x, y };
+        if (isComboSwap(cells, a, b)) return true;
+        if (findGroups(swapCells(cells, a, b)).length) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** Gives every starting candy a random colour, with no ready-made matches and at least one move. */
+export function randomizeBoard(inputCells, colors) {
+  let cells = inputCells;
+  for (let attempt = 0; attempt < 200; attempt++) {
+    cells = cloneCells(inputCells);
+    const col = (x, y) => cells[y]?.[x]?.candy?.color;
+    cells.forEach((row, y) =>
+      row.forEach((c, x) => {
+        if (!c.candy) return;
+        const ok = colors.filter(
+          (k) =>
+            !(col(x - 1, y) === k && col(x - 2, y) === k) &&
+            !(col(x, y - 1) === k && col(x, y - 2) === k) &&
+            !(col(x - 1, y) === k && col(x, y - 1) === k && col(x - 1, y - 1) === k),
+        );
+        const pool = ok.length ? ok : colors;
+        c.candy = { id: newId(), color: pool[Math.floor(Math.random() * pool.length)], special: null };
+      }),
+    );
+    if (!findGroups(cells).length && hasMove(cells)) return cells;
+  }
+  return cells;
+}
+
+export function shuffle(inputCells) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const cells = cloneCells(inputCells);
+    const spots = [];
+    const candies = [];
+    cells.forEach((row, y) => row.forEach((c, x) => {
+      if (c.candy) { spots.push([x, y]); candies.push(c.candy); }
+    }));
+    for (let i = candies.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [candies[i], candies[j]] = [candies[j], candies[i]];
+    }
+    spots.forEach(([x, y], i) => { cells[y][x].candy = { ...candies[i], drop: 0 }; });
+    if (!findGroups(cells).length && hasMove(cells)) return cells;
+  }
+  return inputCells;
+}
