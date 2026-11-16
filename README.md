@@ -17,7 +17,10 @@ npm run dev
 - `reference/level_147.json` – the level data the game loads directly (edit it and the dev server reloads)
 - `src/game/level.js` – turns the JSON grid into the board (columns with candies = playable area, `X` columns = gaps, outer columns = side strips)
 - `src/game/engine.js` – matching, specials, blocker damage, gravity, shuffle
-- `src/components/Game.jsx` – game loop, input, boosters, HUD
+- `src/game/rng.js` – seeded random number generator; every random choice in the rules takes one, so a seed replays a game exactly
+- `src/game/sim.js` – headless simulator: `reset(level, seed)`, `legalActions(state)`, `step(state, action)` plays one whole turn (swap or tap → cascades → win/lose) and returns animation `frames`
+- `sim/bench.js` – plays seeded games with a random bot and prints the win rate (`node sim/bench.js 100 1`)
+- `src/components/Game.jsx` – input, boosters, HUD; calls `sim.step` and animates the returned frames
 - `src/components/Pieces.jsx` – SVG candies and blockers; `palette.js` – candy colours
 
 ## Rules as implemented

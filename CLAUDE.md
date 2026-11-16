@@ -16,6 +16,8 @@ $env:Path = "$env:USERPROFILE\tools\node;$env:Path"
 - `npm run build` – production build to `dist/`
 - `npm run lint` – oxlint (react + oxc plugins, see `.oxlintrc.json`)
 
+- `node sim/bench.js 100 1` – headless random-bot run; the quickest check that the rules still work and are deterministic
+
 There is no test suite.
 
 ## Architecture
@@ -30,7 +32,10 @@ React 19 + Vite match-3 game for a single level. `App.jsx` imports `reference/le
   - `applyGravity(cells, level)` – drops candies and spawns new ones from the cannons.
   - `comboHits` / `isComboSwap` – special+special swaps; `hasMove` / `shuffle` – dead-board handling.
   - Wrapped candies become `special: 'armed'` after their first blast and go off again on the next `resolveStep`.
-- `src/components/Game.jsx` – game state (`phase: 'idle' | 'busy' | 'won' | 'lost'`), input, boosters and HUD. `runCascade` is an async loop that alternates `resolveStep` → sleep → `applyGravity` → sleep until no matches remain, then checks win/lose and reshuffles if no move exists. Input is ignored unless `phase === 'idle'`.
+- `src/game/rng.js` – `makeRng(seed)`; engine functions take an optional `rng` (default `Math.random`). Never call `Math.random` inside `src/game/`.
+- `src/game/sim.js` – the turn logic, with no React or timers. `step(state, action)` runs a whole turn (swap / tap / booster `hits`), cascading and reshuffling, and returns `{ state, frames, valid, reward, done }`; `frames` are snapshot patches with `delay`/`events`/`toast` for animation. `legalActions` lists valid moves. Rule changes belong here or in `engine.js`, not in the component.
+- `src/components/Game.jsx` – UI state (`phase: 'idle' | 'busy' | 'won' | 'lost'`), input, boosters and HUD. It calls `step` and `replay`s the frames with `sleep`. Input is ignored unless `phase === 'idle'`.
+- `sim/bench.js` – Node script: random bot over seeded games (`node sim/bench.js [games] [seed0]`).
 - `src/components/Pieces.jsx` – SVG rendering of candies, specials and blockers (swirl layer shading); `palette.js` – candy colours.
 
 Editing `reference/level_147.json` hot-reloads the level. The goal count in `objectives` must match the total swirl layers on the board.

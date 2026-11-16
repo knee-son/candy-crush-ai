@@ -134,7 +134,7 @@ function specialForGroup(group, preferKeys) {
  * blockers, then any candy. Cells already being hit are skipped, so several fish released
  * together pick different targets.
  */
-function pickFishTarget(cells, queued) {
+function pickFishTarget(cells, queued, rng) {
   const tiers = [[], [], []];
   cells.forEach((row, y) =>
     row.forEach((c, x) => {
@@ -145,7 +145,7 @@ function pickFishTarget(cells, queued) {
     }),
   );
   const tier = tiers.find((t) => t.length);
-  return tier ? tier[Math.floor(Math.random() * tier.length)] : null;
+  return tier ? tier[Math.floor(rng() * tier.length)] : null;
 }
 
 function mostCommonColor(cells) {
@@ -160,7 +160,7 @@ function mostCommonColor(cells) {
  * One cascade step: clear current matches plus any extra hits, set off specials,
  * damage blockers, and create new specials. Mutates a clone, returns the result.
  */
-export function resolveStep(inputCells, { preferKeys = [], extraHits = [] } = {}) {
+export function resolveStep(inputCells, { preferKeys = [], extraHits = [], rng = Math.random } = {}) {
   const cells = cloneCells(inputCells);
   const groups = findGroups(cells);
   const events = [];
@@ -231,7 +231,7 @@ export function resolveStep(inputCells, { preferKeys = [], extraHits = [] } = {}
       blast3(x, y);
     } else if (candy.special === 'fish') {
       for (let n = 0; n < (candy.fishCount || 1); n++) {
-        const t = pickFishTarget(cells, queued);
+        const t = pickFishTarget(cells, queued, rng);
         if (!t) break;
         const [tx, ty] = t;
         events.push({ type: 'fish', x, y, tx, ty, color: candy.color });
@@ -264,7 +264,7 @@ export function resolveStep(inputCells, { preferKeys = [], extraHits = [] } = {}
 }
 
 /** Prepares a swap of two specials (or a bomb + anything). Returns cells + hits to feed resolveStep. */
-export function comboHits(inputCells, a, b) {
+export function comboHits(inputCells, a, b, rng = Math.random) {
   const cells = cloneCells(inputCells);
   const ca = cells[a.y][a.x].candy;
   const cb = cells[b.y][b.x].candy;
@@ -293,7 +293,7 @@ export function comboHits(inputCells, a, b) {
       cells.forEach((row, j) =>
         row.forEach((c, i) => {
           if (c.candy?.color !== color) return;
-          if (convert === 'stripe') c.candy.special = Math.random() < 0.5 ? 'h' : 'v';
+          if (convert === 'stripe') c.candy.special = rng() < 0.5 ? 'h' : 'v';
           if (convert === 'wrap') c.candy.special = 'wrap';
           if (convert === 'fish') c.candy.special = 'fish';
           hits.push([i, j]);
@@ -348,15 +348,15 @@ export function swapCells(cells, a, b) {
   return next;
 }
 
-export function randomCandy(level, spawner) {
-  const color = level.colors[Math.floor(Math.random() * level.colors.length)];
+export function randomCandy(level, spawner, rng = Math.random) {
+  const color = level.colors[Math.floor(rng() * level.colors.length)];
   let special = null;
-  if (spawner?.striped && Math.random() < level.stripedChance) special = Math.random() < 0.5 ? 'h' : 'v';
+  if (spawner?.striped && rng() < level.stripedChance) special = rng() < 0.5 ? 'h' : 'v';
   return { id: newId(), color, special };
 }
 
 /** Drops candies down each main column. Blockers split a column into segments; only the top segment refills. */
-export function applyGravity(inputCells, level) {
+export function applyGravity(inputCells, level, rng = Math.random) {
   const cells = cloneCells(inputCells);
   const H = cells.length;
   let moved = false;
@@ -381,7 +381,7 @@ export function applyGravity(inputCells, level) {
       if (candies.length !== e - s + 1) moved = true;
       if (s === 0 && level.spawners.has(x)) {
         for (let k = j; k >= s; k--) {
-          cells[k][x].candy = { ...randomCandy(level, level.spawners.get(x)), drop: empties };
+          cells[k][x].candy = { ...randomCandy(level, level.spawners.get(x), rng), drop: empties };
         }
       }
       y = e + 1;
@@ -411,7 +411,7 @@ export function hasMove(cells) {
 }
 
 /** Gives every starting candy a random colour, with no ready-made matches and at least one move. */
-export function randomizeBoard(inputCells, colors) {
+export function randomizeBoard(inputCells, colors, rng = Math.random) {
   let cells = inputCells;
   for (let attempt = 0; attempt < 200; attempt++) {
     cells = cloneCells(inputCells);
@@ -426,7 +426,7 @@ export function randomizeBoard(inputCells, colors) {
             !(col(x - 1, y) === k && col(x, y - 1) === k && col(x - 1, y - 1) === k),
         );
         const pool = ok.length ? ok : colors;
-        c.candy = { id: newId(), color: pool[Math.floor(Math.random() * pool.length)], special: null };
+        c.candy = { id: newId(), color: pool[Math.floor(rng() * pool.length)], special: null };
       }),
     );
     if (!findGroups(cells).length && hasMove(cells)) return cells;
@@ -434,7 +434,7 @@ export function randomizeBoard(inputCells, colors) {
   return cells;
 }
 
-export function shuffle(inputCells) {
+export function shuffle(inputCells, rng = Math.random) {
   for (let attempt = 0; attempt < 200; attempt++) {
     const cells = cloneCells(inputCells);
     const spots = [];
@@ -443,7 +443,7 @@ export function shuffle(inputCells) {
       if (c.candy) { spots.push([x, y]); candies.push(c.candy); }
     }));
     for (let i = candies.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(rng() * (i + 1));
       [candies[i], candies[j]] = [candies[j], candies[i]];
     }
     spots.forEach(([x, y], i) => { cells[y][x].candy = { ...candies[i], drop: 0 }; });

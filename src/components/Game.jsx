@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildLevel } from '../game/level.js';
-import {
-  applyGravity, cloneCells, comboHits, findGroups, hasMove, isComboSwap, key, randomizeBoard, resolveStep, shuffle, swapCells,
-} from '../game/engine.js';
+import { cloneCells, swapCells } from '../game/engine.js';
+import { shuffleInPlace } from '../game/rng.js';
+import { reset, step } from '../game/sim.js';
 import { Blocker, Candy, SvgDefs, SwirlIcon } from './Pieces.jsx';
 import { CANDY_SWATCH } from './palette.js';
 
 const GAP = 10;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const freshSeed = () => (Math.random() * 2 ** 32) >>> 0;
 let effectId = 1;
 
 const BOOSTERS = [
@@ -36,17 +37,20 @@ function useCellSize(level) {
 
 export default function Game({ levelJson, onRestart }) {
   const level = useMemo(() => buildLevel(levelJson), [levelJson]);
+  // The simulator owns the rules and the seeded rng; this component only animates what it returns.
+  const sim0 = useMemo(() => reset(level, freshSeed()), [level]);
   const initial = useMemo(
     () => ({
-      cells: randomizeBoard(level.cells, level.colors),
+      cells: sim0.cells,
       score: 0,
       moves: level.moves,
       goalLeft: level.goal,
       phase: 'idle',
       boosters: { ...level.boosters },
     }),
-    [level],
+    [sim0, level],
   );
+  const rngRef = useRef(sim0.rng);
   const [g, setG] = useState(initial);
   const gRef = useRef(initial);
   const commit = useCallback((patch) => {
@@ -108,47 +112,24 @@ export default function Game({ levelJson, onRestart }) {
   }, []);
 
   // ----- game flow -----
-  const runCascade = useCallback(
-    async (cells, opts) => {
-      let cur = cells;
-      let first = true;
-      let combo = 0;
-      for (let guard = 0; guard < 60; guard++) {
-        const step = resolveStep(cur, first ? opts : {});
-        first = false;
-        if (!step.did) break;
-        combo++;
-        commit((st) => ({
-          cells: step.cells,
-          score: st.score + step.score * Math.min(combo, 4),
-          goalLeft: Math.max(0, st.goalLeft - step.swirlLayers),
-        }));
-        addEffects(step.events);
-        await sleep(230);
-        const grav = applyGravity(step.cells, level);
-        commit({ cells: grav.cells });
-        cur = grav.cells;
-        await sleep(290);
-      }
-      if (combo >= 3) showToast(combo >= 5 ? 'Sweet!' : 'Nice!');
-      if (gRef.current.goalLeft > 0 && !hasMove(cur)) {
-        const shuffled = shuffle(cur);
-        if (shuffled !== cur) {
-          showToast('Shuffle!');
-          commit({ cells: shuffled });
-          await sleep(400);
-        }
-      }
-    },
-    [commit, addEffects, level, showToast],
-  );
+  /** The state the simulator sees: the current board and counters plus the shared rng. */
+  const simState = useCallback(() => ({ ...gRef.current, level, rng: rngRef.current, status: 'playing' }), [level]);
 
-  const finishTurn = useCallback(() => {
-    const st = gRef.current;
-    if (st.goalLeft <= 0) commit({ phase: 'won', score: st.score + st.moves * 1000 });
-    else if (st.moves <= 0) commit({ phase: 'lost' });
-    else commit({ phase: 'idle' });
-  }, [commit]);
+  /** Plays the simulator's frames one by one (snapshot patch, effects, toast, pause), then sets the phase. */
+  const replay = useCallback(
+    async (result) => {
+      for (const f of result.frames) {
+        const { delay, events, toast, status: _status, ...patch } = f;
+        if (Object.keys(patch).length) commit(patch);
+        if (events) addEffects(events);
+        if (toast) showToast(toast);
+        if (delay) await sleep(delay);
+      }
+      const status = result.state.status;
+      commit({ phase: status === 'playing' ? 'idle' : status });
+    },
+    [commit, addEffects, showToast],
+  );
 
   const spendBooster = useCallback(
     (id) => commit((st) => ({ boosters: { ...st.boosters, [id]: st.boosters[id] - 1 } })),
@@ -163,20 +144,11 @@ export default function Game({ levelJson, onRestart }) {
       if (!cells[a.y][a.x].candy || !cells[b.y][b.x].candy) return;
       setSelected(null);
       commit({ phase: 'busy' });
-      const swapped = swapCells(cells, a, b);
-      commit({ cells: swapped });
-      await sleep(190);
-
-      if (isComboSwap(cells, a, b)) {
-        const combo = comboHits(swapped, a, b);
-        if (!free) commit((s) => ({ moves: s.moves - 1 }));
-        commit({ cells: combo.cells });
-        addEffects(combo.events);
-        await runCascade(combo.cells, { extraHits: combo.hits });
-      } else if (free || findGroups(swapped).length) {
-        if (!free) commit((s) => ({ moves: s.moves - 1 }));
-        await runCascade(swapped, { preferKeys: [key(b.x, b.y), key(a.x, a.y)] });
-      } else {
+      const result = step(simState(), { type: 'swap', a, b, free });
+      if (!result.valid) {
+        // A swap that makes no match: show it, then swap back. No move is spent.
+        commit({ cells: swapCells(cells, a, b) });
+        await sleep(190);
         commit({ cells });
         await sleep(200);
         commit({ phase: 'idle' });
@@ -186,17 +158,16 @@ export default function Game({ levelJson, onRestart }) {
         spendBooster('switch_hand');
         setMode(null);
       }
-      finishTurn();
+      await replay(result);
     },
-    [commit, addEffects, runCascade, finishTurn, spendBooster],
+    [commit, simState, replay, spendBooster],
   );
 
   const runBoosterHits = async (id, cellsBefore, hits) => {
     spendBooster(id);
     setMode(null);
     commit({ phase: 'busy' });
-    await runCascade(cellsBefore, { extraHits: hits });
-    finishTurn();
+    await replay(step(simState(), { type: 'hits', cells: cellsBefore, hits }));
   };
 
   const onBoosterClick = async (id) => {
@@ -209,7 +180,7 @@ export default function Game({ levelJson, onRestart }) {
     if (id === 'ufo') {
       const plain = [];
       st.cells.forEach((row, y) => row.forEach((c, x) => c.candy && !c.candy.special && plain.push([x, y])));
-      const picks = plain.sort(() => Math.random() - 0.5).slice(0, 3);
+      const picks = shuffleInPlace(rngRef.current, plain).slice(0, 3);
       const cells = cloneCells(st.cells);
       picks.forEach(([x, y]) => { cells[y][x].candy.special = 'wrap'; });
       commit({ cells, phase: 'busy' });
@@ -237,9 +208,8 @@ export default function Game({ levelJson, onRestart }) {
   // Tapping a special candy sets it off on its own (no match needed); it costs a move.
   const fireSpecial = async (x, y) => {
     setSelected(null);
-    commit((s) => ({ phase: 'busy', moves: s.moves - 1 }));
-    await runCascade(gRef.current.cells, { extraHits: [[x, y]] });
-    finishTurn();
+    commit({ phase: 'busy' });
+    await replay(step(simState(), { type: 'tap', x, y }));
   };
 
   const onTap = (x, y) => {
