@@ -1,5 +1,59 @@
+/* ---------- Play page layout ---------- */
+.play-layout {
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  padding: 0 16px;
+}
+.play-side { display: none; }
+@media (min-width: 980px) {
+  .play-side {
+    display: flex; flex-direction: column; gap: 12px;
+    width: 276px; flex: none; padding: 16px 0; overflow-y: auto;
+    font-family: var(--font-ui);
+  }
+}
+.side-card {
+  background: rgba(40, 8, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 14px 16px;
+  backdrop-filter: blur(6px);
+}
+.side-card h3 {
+  margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: #ffc9a3;
+}
+.side-big { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.side-of { font-size: 14px; font-weight: 500; color: #f1cdd8; }
+.side-bar { height: 6px; margin: 10px 0 12px; border-radius: 3px; background: rgba(0, 0, 0, 0.4); overflow: hidden; }
+.side-bar > div { height: 100%; border-radius: 3px; background: linear-gradient(90deg, #ff8fb1, #ff5c8a); transition: width 0.3s; }
+.side-row { margin: 6px 0 0; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #f1cdd8; }
+.side-row b { color: #fff; font-variant-numeric: tabular-nums; }
+.side-note { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: #d9b3c0; }
+.side-note code { font-family: var(--font-mono); font-size: 11px; color: #fff; }
+.seed {
+  font-family: var(--font-mono); font-size: 12px; color: #fff;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px; padding: 2px 8px;
+}
+.seed:hover { background: rgba(255, 255, 255, 0.16); }
+.side-btn {
+  margin-top: 12px; width: 100%; padding: 8px 12px; border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08);
+  font-weight: 600; font-size: 13px;
+}
+.side-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); }
+.side-btn:disabled { opacity: 0.5; cursor: default; }
+.side-list { list-style: none; margin: 0; padding: 0; }
+.side-list li { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; color: #f1cdd8; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.side-list li:first-child { border-top: none; }
+.side-list b { color: #fff; font-weight: 600; }
+
 .game {
   height: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -110,7 +164,6 @@
   box-shadow: 0 0 12px #fff;
   animation: pulse 0.8s ease-in-out infinite alternate;
 }
-.selected-ring.brush { border-color: #ffe14a; box-shadow: 0 0 12px #ffe14a; }
 @keyframes pulse { to { transform: scale(0.9); } }
 
 /* ---------- Effects ---------- */
@@ -148,40 +201,6 @@
 
 .hint { margin: 0; font-size: 13px; color: #ffe0cc; text-align: center; max-width: 360px; min-height: 18px; }
 
-.brush-palette {
-  display: flex; gap: 8px; padding: 8px 10px;
-  background: rgba(40, 10, 30, 0.85); border-radius: 14px;
-}
-.brush-palette button { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff; }
-.brush-palette .cancel { background: #444; color: #fff; }
-
-/* ---------- Boosters ---------- */
-.booster-bar {
-  display: flex; gap: 8px; padding: 8px 10px;
-  background: rgba(255, 220, 230, 0.92); border-radius: 20px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
-  max-width: 100%;
-}
-.booster {
-  position: relative; width: 58px; height: 62px;
-  border: none; border-radius: 16px;
-  background: linear-gradient(180deg, #4fc3f7, #1976d2);
-  color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25);
-  transition: transform 0.1s;
-}
-.booster:hover:not(:disabled) { transform: translateY(-2px); }
-.booster.active { background: linear-gradient(180deg, #ffd54a, #ff8f00); }
-.booster:disabled { opacity: 0.45; cursor: default; }
-.booster-icon { font-size: 24px; line-height: 1; }
-.booster-label { font-size: 10px; font-weight: 700; margin-top: 3px; }
-.booster-count {
-  position: absolute; right: -4px; bottom: -4px;
-  width: 20px; height: 20px; border-radius: 50%;
-  background: #fff; color: #333; font-size: 12px; font-weight: 800; line-height: 20px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-}
-
 /* ---------- Modal ---------- */
 .overlay {
   position: fixed; inset: 0; z-index: 10;
@@ -204,7 +223,6 @@
 }
 
 @media (max-width: 420px) {
-  .booster { width: 52px; }
   .moves { font-size: 30px; }
 }
 
@@ -222,3 +240,25 @@
   50% { transform: translate(calc(var(--dx) * 0.5), calc(var(--dy) * 0.5 - 30px)) scale(1.15); }
   100% { transform: translate(var(--dx), var(--dy)) scale(0.8); opacity: 0.2; }
 }
+
+/* ---------- Bot replay ---------- */
+.replay-bar {
+  width: 100%; max-width: 520px; margin-top: 2px;
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 8px 6px 12px; border-radius: 12px;
+  background: rgba(20, 6, 14, 0.78); border: 1px solid rgba(255, 255, 255, 0.12);
+  font-family: var(--font-ui); font-size: 13px;
+}
+.rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(255, 92, 138, 0.25); animation: rec 1.2s ease-in-out infinite alternate; flex: none; }
+@keyframes rec { to { opacity: 0.35; } }
+.replay-text { flex: 1; min-width: 0; color: #f1cdd8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.replay-text b { color: #fff; }
+.replay-bar button, .replay-bar a {
+  height: 28px; padding: 0 12px; border-radius: 7px; display: inline-flex; align-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08);
+  font-size: 12px; font-weight: 600; text-decoration: none; color: #fff;
+}
+.replay-bar button:hover:not(:disabled), .replay-bar a:hover { background: rgba(255, 255, 255, 0.16); }
+.replay-bar button:disabled { opacity: 0.45; cursor: default; }
+.selected-ring.bot { border-color: #7ff0e8; box-shadow: 0 0 14px #48c6c6; animation: none; }
+.modal-link { display: block; margin-top: 12px; font-size: 14px; font-weight: 600; color: #a3123f; }

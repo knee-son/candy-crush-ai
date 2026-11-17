@@ -1,31 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildLevel } from '../game/level.js';
-import { cloneCells, swapCells } from '../game/engine.js';
-import { shuffleInPlace } from '../game/rng.js';
-import { reset, step } from '../game/sim.js';
+import { swapCells } from '../game/engine.js';
+import { makeRng } from '../game/rng.js';
+import { legalActions, reset, step } from '../game/sim.js';
+import { BOT_SEED_SALT, POLICIES } from '../ai/bots.js';
 import { Blocker, Candy, SvgDefs, SwirlIcon } from './Pieces.jsx';
 import { CANDY_SWATCH } from './palette.js';
 
-const GAP = 10;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freshSeed = () => (Math.random() * 2 ** 32) >>> 0;
 let effectId = 1;
 
-const BOOSTERS = [
-  { id: 'switch_hand', label: 'Switch', icon: '✋', hint: 'Pick two neighbouring candies to swap them for free.' },
-  { id: 'ufo', label: 'UFO', icon: '🛸', hint: 'Turns 3 random candies into wrapped candies.' },
-  { id: 'lollipop_hammer', label: 'Hammer', icon: '🔨', hint: 'Tap any tile to smash it (one layer).' },
-  { id: 'party_popper', label: 'Popper', icon: '🎉', hint: 'Hits every tile on the board once.' },
-  { id: 'color_brush', label: 'Brush', icon: '🖌️', hint: 'Tap a candy, then pick its new colour.' },
-];
+export const SIDE_BREAKPOINT = 980;
+const SIDE_W = 300; // side panel + gap, see .play-side
+const TOPBAR_H = 56;
 
-function useCellSize(level) {
+function useCellSize(level, reserveH = 0) {
   const calc = useCallback(() => {
-    const cols = level.voidCol.filter((v) => !v).length;
-    const byW = (window.innerWidth - 32 - GAP * 2) / cols;
-    const byH = (window.innerHeight - 290) / (level.H + 0.8);
+    const side = window.innerWidth >= SIDE_BREAKPOINT ? SIDE_W : 0;
+    const byW = (window.innerWidth - 32 - side) / level.W;
+    const byH = (window.innerHeight - TOPBAR_H - reserveH - 210) / (level.H + 0.8);
     return Math.max(34, Math.floor(Math.min(64, byW, byH)));
-  }, [level]);
+  }, [level, reserveH]);
   const [size, setSize] = useState(calc);
   useEffect(() => {
     const onResize = () => setSize(calc());
@@ -35,18 +31,20 @@ function useCellSize(level) {
   return size;
 }
 
-export default function Game({ levelJson, onRestart }) {
+export default function Game({ levelJson, onRestart, bot = null }) {
   const level = useMemo(() => buildLevel(levelJson), [levelJson]);
   // The simulator owns the rules and the seeded rng; this component only animates what it returns.
-  const sim0 = useMemo(() => reset(level, freshSeed()), [level]);
+  // In replay mode a bot plays a fixed seed, so the game is the same one the evaluation saw.
+  const [seed] = useState(() => bot?.seed ?? freshSeed());
+  const sim0 = useMemo(() => reset(level, seed), [level, seed]);
   const initial = useMemo(
     () => ({
       cells: sim0.cells,
       score: 0,
       moves: level.moves,
       goalLeft: level.goal,
+      stripedOwed: sim0.stripedOwed,
       phase: 'idle',
-      boosters: { ...level.boosters },
     }),
     [sim0, level],
   );
@@ -59,25 +57,22 @@ export default function Game({ levelJson, onRestart }) {
   }, []);
 
   const [selected, setSelected] = useState(null);
-  const [mode, setMode] = useState(null);
-  const [brushTarget, setBrushTarget] = useState(null);
   const [effects, setEffects] = useState([]);
   const [toast, setToast] = useState(null);
-  const cell = useCellSize(level);
+  const cell = useCellSize(level, bot ? 46 : 0);
 
   // ----- layout -----
   const lefts = useMemo(() => {
     const out = [];
     let acc = 0;
-    level.colType.forEach((t, x) => {
-      if (x > 0 && t !== level.colType[x - 1]) acc += GAP;
+    // Every grid column is one cell wide, including all-"X" gap columns, so the board looks like the grid in the file.
+    level.colType.forEach((_, x) => {
       out[x] = acc;
-      // All-void spacer columns ("X" gaps) take no width; the GAP above separates the strips.
-      if (!level.voidCol[x]) acc += cell;
+      acc += cell;
     });
     return out;
   }, [level, cell]);
-  const boardW = Math.max(...lefts.map((l, x) => (level.voidCol[x] ? l : l + cell)));
+  const boardW = level.W * cell;
   const boardH = level.H * cell;
   const pos = (x, y) => ({ left: lefts[x], top: y * cell, width: cell, height: cell });
 
@@ -131,20 +126,15 @@ export default function Game({ levelJson, onRestart }) {
     [commit, addEffects, showToast],
   );
 
-  const spendBooster = useCallback(
-    (id) => commit((st) => ({ boosters: { ...st.boosters, [id]: st.boosters[id] - 1 } })),
-    [commit],
-  );
-
   const trySwap = useCallback(
-    async (a, b, { free = false } = {}) => {
+    async (a, b) => {
       const st = gRef.current;
       if (st.phase !== 'idle') return;
       const cells = st.cells;
       if (!cells[a.y][a.x].candy || !cells[b.y][b.x].candy) return;
       setSelected(null);
       commit({ phase: 'busy' });
-      const result = step(simState(), { type: 'swap', a, b, free });
+      const result = step(simState(), { type: 'swap', a, b });
       if (!result.valid) {
         // A swap that makes no match: show it, then swap back. No move is spent.
         commit({ cells: swapCells(cells, a, b) });
@@ -154,56 +144,10 @@ export default function Game({ levelJson, onRestart }) {
         commit({ phase: 'idle' });
         return;
       }
-      if (free) {
-        spendBooster('switch_hand');
-        setMode(null);
-      }
       await replay(result);
     },
-    [commit, simState, replay, spendBooster],
+    [commit, simState, replay],
   );
-
-  const runBoosterHits = async (id, cellsBefore, hits) => {
-    spendBooster(id);
-    setMode(null);
-    commit({ phase: 'busy' });
-    await replay(step(simState(), { type: 'hits', cells: cellsBefore, hits }));
-  };
-
-  const onBoosterClick = async (id) => {
-    const st = gRef.current;
-    if (st.phase !== 'idle' || !st.boosters[id]) return;
-    setSelected(null);
-    setBrushTarget(null);
-    if (mode === id) return setMode(null);
-
-    if (id === 'ufo') {
-      const plain = [];
-      st.cells.forEach((row, y) => row.forEach((c, x) => c.candy && !c.candy.special && plain.push([x, y])));
-      const picks = shuffleInPlace(rngRef.current, plain).slice(0, 3);
-      const cells = cloneCells(st.cells);
-      picks.forEach(([x, y]) => { cells[y][x].candy.special = 'wrap'; });
-      commit({ cells, phase: 'busy' });
-      await sleep(450);
-      return runBoosterHits(id, cells, picks);
-    }
-    if (id === 'party_popper') {
-      const hits = [];
-      st.cells.forEach((row, y) => row.forEach((c, x) => !c.void && hits.push([x, y])));
-      return runBoosterHits(id, st.cells, hits);
-    }
-    setMode(id);
-  };
-
-  const onBrushColor = async (color) => {
-    const { x, y } = brushTarget;
-    setBrushTarget(null);
-    const cells = cloneCells(gRef.current.cells);
-    cells[y][x].candy.color = color;
-    commit({ cells });
-    await sleep(150);
-    return runBoosterHits('color_brush', cells, []);
-  };
 
   // Tapping a special candy sets it off on its own (no match needed); it costs a move.
   const fireSpecial = async (x, y) => {
@@ -214,20 +158,12 @@ export default function Game({ levelJson, onRestart }) {
 
   const onTap = (x, y) => {
     const st = gRef.current;
-    if (st.phase !== 'idle') return;
+    if (st.phase !== 'idle' || bot) return;
     const c = st.cells[y][x];
-    if (mode === 'lollipop_hammer') {
-      if (c.candy || c.blocker) runBoosterHits(mode, st.cells, [[x, y]]);
-      return;
-    }
-    if (mode === 'color_brush') {
-      if (c.candy && c.candy.special !== 'bomb') setBrushTarget({ x, y });
-      return;
-    }
     if (!c.candy) return setSelected(null);
     if (selected && Math.abs(selected.x - x) + Math.abs(selected.y - y) === 1) {
-      trySwap(selected, { x, y }, { free: mode === 'switch_hand' });
-    } else if (!mode && c.candy.special) {
+      trySwap(selected, { x, y });
+    } else if (c.candy.special) {
       fireSpecial(x, y);
     } else if (selected && selected.x === x && selected.y === y) {
       setSelected(null);
@@ -239,6 +175,7 @@ export default function Game({ levelJson, onRestart }) {
   // drag-to-swap
   const drag = useRef(null);
   const onPointerDown = (x, y, e) => {
+    if (bot) return;
     drag.current = { x, y, px: e.clientX, py: e.clientY };
   };
   useEffect(() => {
@@ -249,10 +186,9 @@ export default function Game({ levelJson, onRestart }) {
       const dy = e.clientY - d.py;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < cell * 0.35) return;
       drag.current = null;
-      if (mode && mode !== 'switch_hand') return;
       const b = Math.abs(dx) > Math.abs(dy) ? { x: d.x + Math.sign(dx), y: d.y } : { x: d.x, y: d.y + Math.sign(dy) };
       const cells = gRef.current.cells;
-      if (cells[b.y]?.[b.x]?.candy && cells[d.y][d.x].candy) trySwap({ x: d.x, y: d.y }, b, { free: mode === 'switch_hand' });
+      if (cells[b.y]?.[b.x]?.candy && cells[d.y][d.x].candy) trySwap({ x: d.x, y: d.y }, b);
     };
     const up = () => {
       const d = drag.current;
@@ -267,15 +203,51 @@ export default function Game({ levelJson, onRestart }) {
     };
   });
 
+  // ----- bot replay -----
+  // The bot sees the same state the simulator would and makes its choices with the same rng as
+  // playGame (seed ^ salt), so this replays the evaluated game turn for turn.
+  const botRng = useRef(bot ? makeRng(seed ^ BOT_SEED_SALT) : null);
+  const [paused, setPaused] = useState(false);
+  const [turn, setTurn] = useState(0);
+  const [botMark, setBotMark] = useState([]);
+  useEffect(() => {
+    if (!bot || paused || g.phase !== 'idle') return;
+    const id = setTimeout(async () => {
+      const st = simState();
+      const acts = legalActions(st);
+      if (!acts.length) return;
+      const action = POLICIES[bot.policy].act(st, acts, botRng.current);
+      commit({ phase: 'busy' });
+      setTurn((n) => n + 1);
+      setBotMark(action.type === 'swap' ? [action.a, action.b] : [{ x: action.x, y: action.y }]);
+      await sleep(420);
+      setBotMark([]);
+      await replay(step(simState(), action));
+    }, turn === 0 ? 1200 : 700);
+    return () => clearTimeout(id);
+  }, [bot, paused, g.phase, turn, simState, commit, replay]);
+
   // ----- render -----
   const t = level.thresholds;
   const maxScore = t[t.length - 1];
   const stars = t.filter((v) => g.score >= v).length;
-  const activeHint = BOOSTERS.find((b) => b.id === mode)?.hint;
 
   return (
-    <div className="game" style={{ '--cell': `${cell}px` }}>
+    <div className="play-layout" style={{ '--cell': `${cell}px` }}>
+    <div className="game">
       <SvgDefs />
+      {bot && (
+        <div className="replay-bar" role="status">
+          <span className="rec-dot" aria-hidden="true" />
+          <span className="replay-text">
+            <b>{POLICIES[bot.policy].label}</b> bot · seed {seed} · turn {turn}
+          </span>
+          <button onClick={() => setPaused((p) => !p)} disabled={g.phase === 'won' || g.phase === 'lost'}>
+            {paused ? 'Resume' : 'Pause'}
+          </button>
+          <a href="#/play">Exit</a>
+        </div>
+      )}
       <header className="hud">
         <div className="hud-block">
           <div className="hud-label">Level {level.number}</div>
@@ -315,8 +287,8 @@ export default function Game({ levelJson, onRestart }) {
             />
           ))}
 
-          {[...level.spawners.keys()].map((x) => (
-            <div key={`cannon-${x}`} className="cannon" style={{ left: lefts[x], width: cell, height: cell * 0.5, top: -cell * 0.5 }}>
+          {[...level.spawners].map(([x, s]) => (
+            <div key={`cannon-${x}`} className="cannon" style={{ left: lefts[x], width: cell, height: cell * 0.5, top: (s.y - 0.5) * cell }}>
               <span className="cannon-dot" />
             </div>
           ))}
@@ -360,7 +332,7 @@ export default function Game({ levelJson, onRestart }) {
           </div>
 
           {selected && <div className="selected-ring" style={pos(selected.x, selected.y)} />}
-          {brushTarget && <div className="selected-ring brush" style={pos(brushTarget.x, brushTarget.y)} />}
+          {botMark.map((m, i) => <div key={i} className="selected-ring bot" style={pos(m.x, m.y)} />)}
 
           {effects.map((f) => {
             if (f.type === 'beam') {
@@ -416,37 +388,48 @@ export default function Game({ levelJson, onRestart }) {
           {toast && <div className="toast">{toast}</div>}
         </div>
 
-        {brushTarget && (
-          <div className="brush-palette">
-            {level.colors.map((col) => (
-              <button key={col} style={{ background: CANDY_SWATCH[col] }} onClick={() => onBrushColor(col)} aria-label={col} />
-            ))}
-            <button className="cancel" onClick={() => setBrushTarget(null)}>✕</button>
-          </div>
-        )}
-        <p className="hint">{activeHint ?? 'Match 3 next to the pink swirls to peel off their layers.'}</p>
+        <p className="hint">Match 3 next to the pink swirls to peel off their layers.</p>
       </main>
+    </div>
 
-      <footer className="booster-bar">
-        {BOOSTERS.map((b) => (
-          <button
-            key={b.id}
-            className={`booster ${mode === b.id ? 'active' : ''}`}
-            disabled={!g.boosters[b.id] || g.phase !== 'idle'}
-            onClick={() => onBoosterClick(b.id)}
-            title={b.hint}
-          >
-            <span className="booster-icon">{b.icon}</span>
-            <span className="booster-label">{b.label}</span>
-            <span className="booster-count">{g.boosters[b.id] ?? 0}</span>
-          </button>
-        ))}
-      </footer>
+      <aside className="play-side" aria-label="Level details">
+        <section className="side-card">
+          <h3>Objective</h3>
+          <p className="side-big">
+            <SwirlIcon size={22} /> {level.goal - g.goalLeft}
+            <span className="side-of"> / {level.goal} layers</span>
+          </p>
+          <div className="side-bar"><div style={{ width: `${((level.goal - g.goalLeft) / level.goal) * 100}%` }} /></div>
+          <p className="side-row"><span>Moves used</span><b>{level.moves - g.moves} / {level.moves}</b></p>
+          <p className="side-row"><span>Stars</span><b>{'★'.repeat(stars)}{'☆'.repeat(t.length - stars)}</b></p>
+        </section>
+
+        <section className="side-card">
+          <h3>This game</h3>
+          <p className="side-row">
+            <span>Seed</span>
+            <button className="seed" title="Copy seed" onClick={() => navigator.clipboard?.writeText(String(seed))}>{seed}</button>
+          </p>
+          <p className="side-note">The same seed replays this exact board and refills in the simulator: <code>reset(level, {seed})</code>.</p>
+          <button className="side-btn" onClick={onRestart} disabled={g.phase === 'busy'}>{bot ? 'Watch again' : 'New game'}</button>
+        </section>
+
+        <section className="side-card">
+          <h3>Specials</h3>
+          <ul className="side-list">
+            <li><span>4 in a row</span><b>Striped</b></li>
+            <li><span>L or T shape</span><b>Wrapped</b></li>
+            <li><span>5 in a row</span><b>Colour orb</b></li>
+            <li><span>2×2 square</span><b>Fish</b></li>
+          </ul>
+          <p className="side-note">Tap a special to fire it (costs a move). Swap two specials for a combo.</p>
+        </section>
+      </aside>
 
       {(g.phase === 'won' || g.phase === 'lost') && (
         <div className="overlay">
           <div className="modal">
-            <h2>{g.phase === 'won' ? 'Level complete!' : 'Out of moves'}</h2>
+            <h2>{g.phase === 'won' ? (bot ? `${POLICIES[bot.policy].label} bot won` : 'Level complete!') : 'Out of moves'}</h2>
             {g.phase === 'won' ? (
               <div className="modal-stars">
                 {[0, 1, 2].map((i) => (
@@ -457,7 +440,8 @@ export default function Game({ levelJson, onRestart }) {
               <p>{g.goalLeft} swirl layers left.</p>
             )}
             <p>Score: {g.score.toLocaleString()}</p>
-            <button className="primary" onClick={onRestart}>Play again</button>
+            <button className="primary" onClick={onRestart}>{bot ? 'Watch again' : 'Play again'}</button>
+            {bot && <a className="modal-link" href="#/play">Play it yourself</a>}
           </div>
         </div>
       )}
