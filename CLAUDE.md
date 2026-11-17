@@ -20,15 +20,20 @@ The folder is a git repository. Commit before big refactors so there is a clean 
 - `npm run build` – production build to `dist/`
 - `npm run lint` – oxlint (react + oxc plugins, see `.oxlintrc.json`)
 - `node sim/bench.js 100 1` – headless random-bot run over seeded games; the quickest check that the rules still work and are deterministic (same seed → same result)
+- `node sim/capture.js greedy 1` – records one bot game (every animation frame, real Pieces.jsx artwork) into a standalone `captures/greedy-seed-1.html` player; fails if the capture differs from `playGame`
 
-There is no test suite.
+- `node tools/gen-assets.js --dry-run` – lists the artwork jobs parsed from `reference/assets/README.md`. Without `--dry-run`, it generates the missing images with OpenAI's image API. It needs `OPENAI_API_KEY`, set in the environment or in `.env.local`. It also writes `reference/assets/contact-sheet.html` for review. Changing the README's table layout means updating the parser.
+
+- `node tests/legal-actions.js 200` – parity test: the fast local swap check (`swapMatcher` in `engine.js`, used by `legalActions` and `hasMove`) must agree with the full `findGroups(swapCells(...))` check on real game boards and random stress boards. Run it after changing match rules.
+
+There is no other test suite.
 
 ## Project direction
 
 The goal is to steer machine learning into this game: bots first, then a learned policy. Order of work:
 
 1. **Done:** headless simulator (`sim.js`) and seeded RNG (`rng.js`); the UI replays the simulator's frames.
-2. **Next:** bots in `sim/bots/` (random, greedy one-step, Monte Carlo search). They give win-rate baselines and training data. Refills are random, so search must average over several sampled futures.
+2. **Next:** bots in `src/ai/bots.js`, all on the MLOps page: random, greedy one-step, and open-loop MCTS (`makeMcts`, averages over sampled refills). They give win-rate baselines and training data. `cloneState` keeps the game's real rng position, so a lookahead on it sees the true refills; bots branch through `sampledClone` (reseeded from the bot rng) instead, and new bots must too.
 3. **Then:** `src/game/encode.js` (board → network input, action index ↔ move) and a JSON-lines bridge `sim/server.js`; a Python `gymnasium` env in `ml/` wraps that bridge. Train by imitating the search bot, then fine-tune with PPO.
 4. **Then:** export the model to ONNX, run it in the browser with `onnxruntime-web` in a Web Worker (`src/ai/`) for a hint button and autoplay.
 5. **Also:** use bot win rates to tune level difficulty (move count, goal).
@@ -37,29 +42,32 @@ Design decisions to keep:
 
 - JavaScript is the only copy of the rules. Python talks to it through the bridge; do not port the engine to Python unless speed forces it, and then add a parity test.
 - Dependencies point downward: `src/game/` imports nothing outside itself; `sim/` and `src/components/` import `src/game/`; `ml/` only talks to `sim/server.js`.
-- Planned layout (only the first two lines exist today): `src/game/` rules, `src/components/` UI, `sim/` Node tools and bots, `src/ai/` browser agent, `ml/` Python training, `tests/`, `public/models/` shipped model, `data/` and `runs/` (gitignored).
+- Planned layout `src/game/` rules, `src/components/` UI, `sim/` Node tools and bots, `src/ai/` browser agent, `ml/` Python training, `tests/`, `public/models/` shipped model, `data/` and `runs/` (gitignored).
 
 ## Architecture
 
-React 19 + Vite match-3 game for a single level. `App.jsx` imports `reference/level_147.json` directly and remounts `<Game>` via a `key` to restart. The README holds the full list of gameplay rules as implemented — keep it in sync when changing rules.
+React 19 + Vite match-3 game for a single level. `App.jsx` is the shell: a top bar and two hash-routed pages, Play (`#/play`) and MLOps (`#/mlops`). `#/play?bot=greedy&seed=1` makes the bot play that seed on the Play page with full animations (input off); the MLOps evaluation links to a win and a loss this way. Both stay mounted once visited so a game or a running evaluation survives a tab switch. It loads the level files through `src/levels.js` (Node tools use `sim/levels.js`) and remounts `<Game>` via a `key` to restart. The README holds the full list of gameplay rules as implemented — keep it in sync when changing rules.
 
 **Data flow**
 
-- `src/game/level.js` – `buildLevel(json)` turns the level JSON into one unified grid `[left strip][main board][right strip]`. Each cell is `{ void }`, `{ candy: { id, color, special } }` or `{ blocker: { kind, layers } }`. Two JSON layouts are supported: one wide main grid (side strips separated by `X` columns) or main board + separate `left_column` / `right_column` boards. Candy letters in the grid only mark positions; colours are randomized at game start (`randomizeBoard`).
+- Game-wide data (candy colours, tile codes, blocker kinds, default star thresholds and striped rate) are constants at the top of `src/game/level.js`, documented in the README's *Game settings* section; keep both in sync. `reference/levels/level_<id>.json` holds one level each (moves, colours, objectives, grid, spawner cells, optional overrides; `schema_version` 2); the README documents the fields.
+- `src/game/level.js` – `buildLevel(levelJson)` validates a level file and turns it into one unified grid `[left strip][main board][right strip]`. Each cell is `{ void }`, `{ candy: { id, color, special } }` or `{ blocker: { kind, layers } }`. The grid is one wide array; side strips are the non-void columns outside the candy (`C`) columns, usually split off by an all-`X` column. `C` only marks a position; colours are randomized at game start (`randomizeBoard`).
 - `src/game/engine.js` – pure functions over the cell grid (each clones its input; never mutate React state cells). Key pieces:
   - `resolveStep(cells, { preferKeys, extraHits, rng })` – one cascade step: find matches, chain-trigger specials via a hit queue, damage adjacent blockers, create new specials. Returns new cells plus `events` (for visual effects), score and swirl layers cleared. `preferKeys` decides where a created special lands (the swapped cells).
-  - `applyGravity(cells, level, rng)` – drops candies and spawns new ones from the cannons.
+  - `applyGravity(cells, level, rng, stripedOwed)` – drops candies and spawns new ones from the cannons; places up to `stripedOwed` striped candies under mixed cannons and returns what is left. `sim.js` credits the quota (`level.stripedRate`) once per move and keeps it in `state.stripedOwed`.
   - `comboHits` / `isComboSwap` – special+special swaps; `hasMove` / `shuffle` – dead-board handling.
   - Wrapped candies become `special: 'armed'` after their first blast and go off again on the next `resolveStep`.
 - `src/game/rng.js` – `makeRng(seed)` (mulberry32, with `getState`/`setState`). Engine functions take an optional `rng` (default `Math.random`). Never call `Math.random` inside `src/game/`; pass the rng through so seeds replay exactly.
 - `src/game/sim.js` – the turn logic, with no React or timers.
-  - `reset(level, seed)` → state `{ level, rng, cells, score, moves, goalLeft, boosters, status }`.
+  - `reset(level, seed)` → state `{ level, rng, cells, score, moves, goalLeft, stripedOwed, status }`.
   - `legalActions(state)` lists valid moves: `{ type: 'swap', a, b }` and `{ type: 'tap', x, y }`.
-  - `step(state, action)` runs a whole turn (swap, tap, or booster `{ type: 'hits', cells, hits }`), cascading and reshuffling, and returns `{ state, frames, valid, reward, done }`. It does not mutate its input except that the shared rng advances; use `cloneState` to branch. Reward is swirl layers cleared plus a win bonus.
+  - `step(state, action)` runs a whole turn (swap or tap; there are no boosters), cascading and reshuffling, and returns `{ state, frames, valid, reward, done }`. It does not mutate its input except that the shared rng advances; use `cloneState` to branch. Reward is swirl layers cleared plus a win bonus.
   - `frames` are snapshot patches with `delay` / `events` / `toast`, used only for animation.
   - Rule changes belong in `sim.js` or `engine.js`, not in the component.
-- `src/components/Game.jsx` – UI state (`phase: 'idle' | 'busy' | 'won' | 'lost'`), input, boosters and HUD. It calls `step` and `replay`s the frames with `sleep`. A swap that makes no match is animated and reverted in the component (`step` returns `valid: false`). Input is ignored unless `phase === 'idle'`.
+- `src/components/Game.jsx` – UI state (`phase: 'idle' | 'busy' | 'won' | 'lost'`), input and HUD. It calls `step` and `replay`s the frames with `sleep`. A swap that makes no match is animated and reverted in the component (`step` returns `valid: false`). Input is ignored unless `phase === 'idle'`.
 - `sim/bench.js` – Node script: random bot over seeded games (`node sim/bench.js [games] [seed0]`).
-- `src/components/Pieces.jsx` – SVG rendering of candies, specials and blockers (swirl layer shading); `palette.js` – candy colours.
+- `src/components/Pieces.jsx` – piece rendering. Plain candies are PNGs in `src/assets/candies/` (160 px copies of `reference/assets/candy-<color>.png`, imported `?inline` and defined once in `<SvgDefs>`); stripes and wrappers are SVG drawn over the image (stripes masked by its alpha). Fish, colour orb and blockers are still SVG/CSS. `palette.js` – candy colours.
+- `src/pages/MLOps.jsx` – pipeline status (the `PIPELINE` array; update it as roadmap stages land), policy evaluation, environment facts, run history (browser `localStorage`) and an empty model registry. Evaluations run in `src/ai/eval.worker.js`.
+- `src/ai/bots.js` – `POLICIES` (random, greedy one-step, MCTS) and `playGame(level, policy, seed)`. Bots use their own rng (`seed ^ 0x9e3779b9`), so the random bot matches `sim/bench.js` seed for seed. Add new bots here to get them on the MLOps page.
 
-Editing `reference/level_147.json` hot-reloads the level. The goal count in `objectives` must match the total swirl layers on the board.
+Editing a file in `reference/levels/` hot-reloads it. `LEVEL=<id>` picks the level for `sim/bench.js` and `sim/capture.js`. The goal count in `objectives` must match the total swirl layers on the board.
