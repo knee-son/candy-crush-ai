@@ -11,7 +11,7 @@
 // To branch (e.g. tree search), copy first with `cloneState`.
 
 import {
-  applyGravity, comboHits, findGroups, hasMove, isComboSwap, key, randomizeBoard, resolveStep, shuffle, swapCells,
+  applyGravity, comboHits, findGroups, hasMove, isComboSwap, key, randomizeBoard, resolveStep, shuffle, swapCells, swapMatcher,
 } from './engine.js';
 import { makeRng } from './rng.js';
 
@@ -49,6 +49,7 @@ export function legalActions(state) {
   if (state.status !== 'playing') return [];
   const { cells } = state;
   const actions = [];
+  const makesMatch = swapMatcher(cells);
   cells.forEach((row, y) =>
     row.forEach((c, x) => {
       if (!c.candy) return;
@@ -56,7 +57,7 @@ export function legalActions(state) {
         const b = { x: x + dx, y: y + dy };
         if (!cells[b.y]?.[b.x]?.candy) continue;
         const a = { x, y };
-        if (isComboSwap(cells, a, b) || findGroups(swapCells(cells, a, b)).length) actions.push({ type: 'swap', a, b });
+        if (isComboSwap(cells, a, b) || makesMatch(a, b)) actions.push({ type: 'swap', a, b });
       }
       if (c.candy.special) actions.push({ type: 'tap', x, y });
     }),

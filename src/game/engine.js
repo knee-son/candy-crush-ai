@@ -404,11 +404,51 @@ export function applyGravity(inputCells, level, rng = Math.random, stripedOwed =
   return { cells, moved, stripedOwed: stripedOwed - placed };
 }
 
+/**
+ * Does swapping a and b leave a match (line of 3+ or 2x2 square, as findGroups sees them) that
+ * runs through a or b? Reads the board in place, without cloning it.
+ */
+function matchThrough(cells, a, b) {
+  const ca = matchColor(cells, a.x, a.y);
+  const cb = matchColor(cells, b.x, b.y);
+  const at = (x, y) => (x === a.x && y === a.y ? cb : x === b.x && y === b.y ? ca : matchColor(cells, x, y));
+  const lineOrSquare = (x, y) => {
+    const col = at(x, y);
+    if (!col) return false;
+    let n = 1;
+    for (let i = x - 1; at(i, y) === col; i--) n++;
+    for (let i = x + 1; at(i, y) === col; i++) n++;
+    if (n >= 3) return true;
+    n = 1;
+    for (let i = y - 1; at(x, i) === col; i--) n++;
+    for (let i = y + 1; at(x, i) === col; i++) n++;
+    if (n >= 3) return true;
+    for (const [sx, sy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
+      const x0 = x + sx;
+      const y0 = y + sy;
+      if (at(x0, y0) === col && at(x0 + 1, y0) === col && at(x0, y0 + 1) === col && at(x0 + 1, y0 + 1) === col) return true;
+    }
+    return false;
+  };
+  return lineOrSquare(a.x, a.y) || lineOrSquare(b.x, b.y);
+}
+
+/**
+ * Returns (a, b) => does swapping these two candies make a match. Same answer as
+ * findGroups(swapCells(cells, a, b)).length > 0, but local and clone-free when the board starts
+ * with no matches (then any new match must pass through a or b); otherwise it falls back to that.
+ */
+export function swapMatcher(cells) {
+  if (findGroups(cells).length) return (a, b) => findGroups(swapCells(cells, a, b)).length > 0;
+  return (a, b) => matchThrough(cells, a, b);
+}
+
 export function hasMove(cells) {
   const H = cells.length;
   const W = cells[0].length;
   // Any special candy can be tapped to fire it, so its presence alone is a move.
   if (cells.some((row) => row.some((c) => c.candy?.special))) return true;
+  const makesMatch = swapMatcher(cells);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       if (!cells[y][x].candy) continue;
@@ -417,7 +457,7 @@ export function hasMove(cells) {
         if (!inBounds(cells, b.x, b.y) || !cells[b.y][b.x].candy) continue;
         const a = { x, y };
         if (isComboSwap(cells, a, b)) return true;
-        if (findGroups(swapCells(cells, a, b)).length) return true;
+        if (makesMatch(a, b)) return true;
       }
     }
   }
