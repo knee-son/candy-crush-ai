@@ -1,12 +1,14 @@
-// Original candy / blocker artwork drawn with SVG + CSS (no external assets).
+// Piece artwork. Plain candies are PNGs (reference/assets, scaled to 160 px in src/assets/candies);
+// specials draw their extras (stripes, wrapper) over the image with SVG. Fish and blockers are SVG.
+// The images are inlined as data URIs and defined once in <SvgDefs>, so each candy is a <use> and
+// sim/capture.js still writes a self-contained page.
 import { PALETTE } from './palette.js';
+import blue from '../assets/candies/candy-blue.png?inline';
+import orange from '../assets/candies/candy-orange.png?inline';
+import green from '../assets/candies/candy-green.png?inline';
+import purple from '../assets/candies/candy-purple.png?inline';
 
-const SHAPES = {
-  blue: <circle cx="50" cy="50" r="40" />,
-  orange: <ellipse cx="50" cy="50" rx="31" ry="41" />,
-  green: <rect x="13" y="17" width="74" height="66" rx="16" />,
-  purple: <path d="M50 8 L86 29 L86 71 L50 92 L14 71 L14 29 Z" strokeLinejoin="round" />,
-};
+const IMAGES = { blue, orange, green, purple };
 
 export function SvgDefs() {
   return (
@@ -19,8 +21,14 @@ export function SvgDefs() {
             <stop offset="100%" stopColor={lo} />
           </radialGradient>
         ))}
-        {Object.entries(SHAPES).map(([name, shape]) => (
-          <clipPath key={name} id={`c-${name}`}>{shape}</clipPath>
+        {Object.entries(IMAGES).map(([name, src]) => (
+          <image key={name} id={`img-${name}`} href={src} width="100" height="100" />
+        ))}
+        {/* The candy's own alpha, so stripes stay inside its silhouette. */}
+        {Object.keys(IMAGES).map((name) => (
+          <mask key={name} id={`m-${name}`} style={{ maskType: 'alpha' }}>
+            <use href={`#img-${name}`} />
+          </mask>
         ))}
         <pattern id="stripe-h" width="100" height="16" patternUnits="userSpaceOnUse">
           <rect width="100" height="7" fill="rgba(255,255,255,0.85)" />
@@ -61,19 +69,11 @@ export function Candy({ candy }) {
   return (
     <svg viewBox="0 0 100 100" className={`candy-svg ${special === 'armed' ? 'armed' : ''}`}>
       {wrapped && <rect x="4" y="4" width="92" height="92" rx="22" className="wrap-paper" />}
-      <g
-        fill={`url(#g-${color})`}
-        stroke={PALETTE[color][2]}
-        strokeWidth="2"
-        transform={wrapped ? 'translate(50 50) scale(0.78) translate(-50 -50)' : undefined}
-      >
-        {SHAPES[color]}
+      <g transform={wrapped ? 'translate(50 50) scale(0.78) translate(-50 -50)' : undefined}>
+        <use href={`#img-${color}`} />
         {(special === 'h' || special === 'v') && (
-          <g clipPath={`url(#c-${color})`}>
-            <rect width="100" height="100" fill={`url(#stripe-${special})`} stroke="none" />
-          </g>
+          <rect width="100" height="100" fill={`url(#stripe-${special})`} mask={`url(#m-${color})`} />
         )}
-        <ellipse cx="38" cy="30" rx="14" ry="8" fill="rgba(255,255,255,0.55)" stroke="none" />
       </g>
     </svg>
   );
