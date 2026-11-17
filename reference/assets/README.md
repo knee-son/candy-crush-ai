@@ -147,13 +147,13 @@ Make `swirl-1.png` first, then make 2–5 with image-to-image from it at low str
 - [ ] `board-frame.png`
 - [ ] `tile-a.png`
 - [ ] `tile-b.png`
-- [ ] `cannon.png`
+- [x] `cannon.png`
 
 **Effects (7)**
-- [ ] `fx-pop-blue.png`
-- [ ] `fx-pop-orange.png`
-- [ ] `fx-pop-green.png`
-- [ ] `fx-pop-purple.png`
+- [x] `fx-pop-blue.png`
+- [x] `fx-pop-orange.png`
+- [x] `fx-pop-green.png`
+- [x] `fx-pop-purple.png`
 - [ ] `fx-beam.png`
 - [ ] `fx-blast.png`
 - [ ] `fx-swirl.png`

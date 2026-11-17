@@ -357,6 +357,17 @@ function writeSheet(jobs) {
   }
   const sections = [...new Set(jobs.map((j) => j.section))]
   const done = jobs.filter((j) => files.has(j.file)).length
+  const meter = (n, total, label, cls = '') => {
+    const pct = total ? Math.round((n / total) * 100) : 0
+    return `<div class="meter${cls}${n === total ? ' full' : ''}" role="progressbar" aria-label="${escapeHtml(label)}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${n}">
+  <div class="track"><div class="fill" style="width:${pct}%"></div></div><span class="count">${n}/${total}</span></div>`
+  }
+  const section = (s) => {
+    const list = jobs.filter((j) => j.section === s)
+    const n = list.filter((j) => files.has(j.file)).length
+    return `<div class="section-head"><h2>${escapeHtml(s)}</h2>${meter(n, list.length, `${s} progress`, ' mini')}</div>
+<div class="grid">${list.map((j) => card(j.file, j.asset, j)).join('\n')}</div>`
+  }
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Asset Contact Sheet</title>
@@ -387,15 +398,25 @@ function writeSheet(jobs) {
   figcaption { margin-top: 6px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; } code { color: var(--text); }
   body.grey img { filter: grayscale(1); }
   body.light .big, body.light .small { background: #f4f1ff; }
+  .meter { display: flex; align-items: center; gap: 10px; max-width: 520px; margin: 8px 0 10px; }
+  .track { flex: 1; height: 10px; border-radius: 99px; background: var(--cell-b); overflow: hidden; box-shadow: inset 0 0 0 1px var(--cell-a); }
+  .fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5fb8ff, var(--accent)); transition: width .4s ease; }
+  .meter.full .fill { background: var(--accent); }
+  .count { flex: none; min-width: 44px; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+  .meter.full .count { color: var(--accent); }
+  .meter.mini { flex: 1; max-width: 220px; margin: 0; } .meter.mini .track { height: 6px; }
+  .section-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 28px 0 10px; }
+  .section-head h2 { margin: 0; }
 </style></head>
 <body>
 <h1>Asset contact sheet</h1>
+${meter(done, jobs.length, 'Overall progress')}
 <div class="bar"><span>${done} of ${jobs.length} made. Click a card to flip it to its prompt. Small previews are 64 and 48 px.</span>
   <label><input type="checkbox" onchange="document.body.classList.toggle('grey', this.checked)"> Greyscale (shape test)</label>
   <label><input type="checkbox" onchange="document.body.classList.toggle('light', this.checked)"> Light backdrop (finds baked-in white)</label></div>
 ${candidates.length ? `<h2>Candidates for ${FIRST}: rename the best one to ${FIRST}, delete the rest, run again</h2>
 <div class="grid">${candidates.map((f) => card(f, 'candidate', firstJob)).join('\n')}</div>` : ''}
-${sections.map((s) => `<h2>${escapeHtml(s)}</h2>\n<div class="grid">${jobs.filter((j) => j.section === s).map((j) => card(j.file, j.asset, j)).join('\n')}</div>`).join('\n')}
+${sections.map(section).join('\n')}
 <script>
   const flip = (card) => {
     const on = card.classList.toggle('flipped')
