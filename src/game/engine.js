@@ -348,20 +348,25 @@ export function swapCells(cells, a, b) {
   return next;
 }
 
-export function randomCandy(level, spawner, rng = Math.random) {
+/** A new candy from a cannon. `striped` makes it a striped candy (random direction). */
+export function randomCandy(level, striped, rng = Math.random) {
   const color = level.colors[Math.floor(rng() * level.colors.length)];
-  let special = null;
-  if (spawner?.striped && rng() < level.stripedChance) special = rng() < 0.5 ? 'h' : 'v';
+  const special = striped ? (rng() < 0.5 ? 'h' : 'v') : null;
   return { id: newId(), color, special };
 }
 
-/** Drops candies down each main column. Blockers split a column into segments; only the top segment refills. */
-export function applyGravity(inputCells, level, rng = Math.random) {
+/**
+ * Drops candies down each column. Blockers split a column into segments; only the segment that starts at the column's spawner refills.
+ * A cannon that drops only striped candies always drops them. Cannons that drop both share a quota:
+ * `stripedOwed` striped candies are placed on randomly chosen new cells from those cannons, and whatever
+ * could not be placed (no such cell refilled) is returned as `stripedOwed` for the next refill.
+ */
+export function applyGravity(inputCells, level, rng = Math.random, stripedOwed = 0) {
   const cells = cloneCells(inputCells);
   const H = cells.length;
   let moved = false;
+  const slots = []; // new cells to fill: { x, y, drop, spawner }
   for (let x = 0; x < level.W; x++) {
-    if (level.colType[x] !== 'main') continue;
     let y = 0;
     while (y < H) {
       const open = (j) => j < H && !cells[j][x].void && !cells[j][x].blocker && !cells[j][x].noCandy;
@@ -379,15 +384,24 @@ export function applyGravity(inputCells, level, rng = Math.random) {
       }
       const empties = j - s + 1;
       if (candies.length !== e - s + 1) moved = true;
-      if (s === 0 && level.spawners.has(x)) {
-        for (let k = j; k >= s; k--) {
-          cells[k][x].candy = { ...randomCandy(level, level.spawners.get(x), rng), drop: empties };
-        }
-      }
+      const spawner = level.spawners.get(x);
+      if (spawner?.y === s) for (let k = j; k >= s; k--) slots.push({ x, y: k, drop: empties, spawner });
       y = e + 1;
     }
   }
-  return { cells, moved };
+  // Pick which mixed-cannon cells get the owed striped candies (partial Fisher–Yates, seeded).
+  const mixed = slots.filter((t) => t.spawner.normal && t.spawner.striped);
+  const placed = Math.min(stripedOwed, mixed.length);
+  for (let i = 0; i < placed; i++) {
+    const r = i + Math.floor(rng() * (mixed.length - i));
+    [mixed[i], mixed[r]] = [mixed[r], mixed[i]];
+    mixed[i].striped = true;
+  }
+  for (const t of slots) {
+    const striped = t.striped || (t.spawner.striped && !t.spawner.normal);
+    cells[t.y][t.x].candy = { ...randomCandy(level, striped, rng), drop: t.drop };
+  }
+  return { cells, moved, stripedOwed: stripedOwed - placed };
 }
 
 export function hasMove(cells) {

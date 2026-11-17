@@ -1,0 +1,35 @@
+{
+  "schema_version": 2,
+  "id": 147,
+  "moves": 20,
+  "colors": ["blue", "orange", "green", "purple"],
+  "objectives": [
+    { "type": "clear_blocker", "blocker": "swirl", "count": 66 }
+  ],
+
+  "board": {
+    "grid": [
+      ["X", "X", "X", "X", "X", "X", "X", "X", "X"],
+      ["X",  "X", "C",  "C",  "C",  "C",  "C",  "X", "X" ],
+      ["X",  "X", "C",  "C",  "C",  "C",  "C",  "X", "X" ],
+      ["S3", "X", "C",  "C",  "C",  "C",  "C",  "X", "S3"],
+      ["S4", "X", "C",  "C",  "C",  "C",  "C",  "X", "S4"],
+      ["S4", "X", "S3", "S3", "S3", "S3", "S3", "X", "S4"],
+      ["S4", "X", "S3", "S3", "S5", "S3", "S3", "X", "S4"],
+      ["S2", "X", "D",  "D",  "D",  "D",  "D",  "X", "S2"],
+      ["X", "X", "X", "X", "X", "X", "X", "X", "X"]
+    ]
+  },
+
+  "spawners": {
+    "normal": ["C2", "D2", "E2", "F2", "G2"],
+    "striped": ["C2", "D2", "E2", "F2", "G2"],
+    "striped_rate": { "count": 1, "every": 2 }
+  },
+
+  "source": {
+    "theme": "marshmallows roasting over fire",
+    "transcribed_from": "../cc-level-147-screenshot.jpg",
+    "notes": "Swirl layers were estimated from colour shading (light pink = 1, pink/red = 2, deep red = 3, pink/cream = 3) and adjusted so they total the 66-layer goal. Star thresholds were not visible (three stars on the progress bar), so the game defaults apply."
+  }
+}

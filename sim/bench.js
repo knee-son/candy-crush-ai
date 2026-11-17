@@ -1,12 +1,10 @@
 // Plays seeded games with a random bot and reports pass rate. Usage: node sim/bench.js [games] [seed0]
-import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { buildLevel } from '../src/game/level.js';
+import { loadLevel } from './levels.js';
 import { legalActions, reset, step } from '../src/game/sim.js';
 import { makeRng, pick } from '../src/game/rng.js';
 
-const json = JSON.parse(readFileSync(new URL('../reference/level_147.json', import.meta.url), 'utf8'));
-const level = buildLevel(json);
+const level = loadLevel(process.env.LEVEL);
 
 export function playRandom(seed) {
   let state = reset(level, seed);
