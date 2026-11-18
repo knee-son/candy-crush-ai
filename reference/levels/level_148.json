@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "id": 148,
+  "moves": 16,
+  "colors": ["blue", "green", "purple", "yellow", "red"],
+  "objectives": [
+    { "type": "clear_jelly", "count": 106 }
+  ],
+
+  "board": {
+    "grid": [
+      ["X",      "X",      "X",      "X",      "X",      "X",      "X",      "X",      "X"],
+      ["y+J1",   "r+J1",   "y+J1",   "b+J1",   "b-f+J1", "y+J1",   "r+J1",   "y+J1",   "b+J1"],
+      ["g+J1",   "g+J1",   "r+J1",   "b+J1",   "g+J1",   "y+J1",   "g+J1",   "r+J1",   "g+J1"],
+      ["y+J1",   "b+J1",   "g+J2",   "g+J2",   "b+J2",   "g+J2",   "g+J2",   "y+J1",   "y+J1"],
+      ["b+J1",   "r+J1",   "y+J2",   "g+J2",   "r+J2",   "r+J2",   "b+J2",   "y+J1",   "b+J1"],
+      ["r+J1",   "g+J1",   "g+J2",   "b+J2",   "y+J2",   "b+J2",   "b+J2",   "g+J1",   "g+J1"],
+      ["g+J1",   "y+J1",   "r+J2",   "g+J2",   "b+J2",   "g+J2",   "y+J2",   "y+J1",   "r+J1"],
+      ["b+J1",   "g+J1",   "r+J2",   "g+J2",   "b+J2",   "y+J2",   "y+J2",   "r+J1",   "b+J1"],
+      ["r+J1",   "r+J1",   "g+J1",   "b+J1",   "r+J1",   "g+J1",   "g+J1",   "y+J1",   "g+J1"],
+      ["g-h+J1", "r+J1",   "r+J1",   "y+J1",   "b+J1",   "g+J1",   "y+J1",   "y+J1",   "b-h+J1"],
+      ["X",      "X",      "X",      "X",      "X",      "X",      "X",      "X",      "X"]
+    ]
+  },
+
+  "spawners": {
+    "normal": ["A2", "B2", "C2", "D2", "E2", "F2", "G2", "H2", "J2"],
+    "fish": ["A2", "E2", "J2"],
+    "fish_rate": { "count": 1, "every": 3 }
+  },
+
+  "source": {
+    "theme": "jelly jar",
+    "transcribed_from": null,
+    "notes": "Original layout: jelly everywhere, a two-layer jelly centre, cannons that drop fish, and a fixed starting board (every candy's colour is set in the grid)."
+  }
+}

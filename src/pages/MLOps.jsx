@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildLevel } from '../game/level.js';
 import { legalActions, reset } from '../game/sim.js';
 import { POLICIES } from '../ai/bots.js';
+import { GOAL_LABELS } from '../levelInfo.js';
 import './mlops.css';
 
 // Roadmap from CLAUDE.md. Update the status here as stages land.
@@ -67,6 +68,7 @@ const fmt = (x) => Math.round(x).toLocaleString();
 
 export default function MLOps({ levelJson }) {
   const level = useMemo(() => buildLevel(levelJson), [levelJson]);
+  const goalText = level.objectives.map((o) => `${o.count} ${GOAL_LABELS[o.kind]}`).join(' + ');
   const env = useMemo(() => {
     const s = reset(level, 1);
     const playable = level.cells.flat().filter((c) => !c.void).length;
@@ -82,11 +84,12 @@ export default function MLOps({ levelJson }) {
 
   useEffect(() => () => worker.current?.terminate(), []);
 
+
   const start = () => {
     worker.current?.terminate();
     const w = new Worker(new URL('../ai/eval.worker.js', import.meta.url), { type: 'module' });
     worker.current = w;
-    const cfg = { policy, games, seed0: Number(seed0) || 1 };
+    const cfg = { policy, games, seed0: Number(seed0) || 1, levelId: level.number };
     const startedAt = Date.now();
     let results = [];
     let ms = 0;
@@ -128,7 +131,7 @@ export default function MLOps({ levelJson }) {
   return (
     <div className="mlops">
       <header className="ml-head">
-        <p className="eyebrow">Level {level.number} · {level.moves} moves · {level.goal} swirl layers</p>
+        <p className="eyebrow">Level {level.number} · {level.moves} moves · {goalText}</p>
         <h1>MLOps</h1>
         <p className="lede">Baselines, evaluation runs and model status for the learned player. Every run plays the real JavaScript rules in a background worker, seeded so any game can be replayed.</p>
       </header>
@@ -204,12 +207,12 @@ export default function MLOps({ levelJson }) {
             <>
               <div className="kpis">
                 <Kpi label="Win rate" value={pct(stats.winRate)} sub={`${stats.wins}/${stats.n} · 95% CI ${pct(stats.ci[0])}–${pct(stats.ci[1])}`} />
-                <Kpi label="Layers cleared" value={stats.cleared.toFixed(1)} sub={`of ${level.goal} on average`} />
+                <Kpi label="Goal cleared" value={stats.cleared.toFixed(1)} sub={`of ${level.goal} on average`} />
                 <Kpi label="Avg score" value={fmt(stats.score)} sub={stats.movesLeftOnWin != null ? `${stats.movesLeftOnWin.toFixed(1)} moves left on wins` : 'no wins yet'} />
                 <Kpi label="Speed" value={`${(run.ms / stats.n).toFixed(0)} ms`} sub="per game, in worker" />
               </div>
               <Histogram results={run.results} goal={level.goal} />
-              <WatchLinks run={run} />
+              <WatchLinks run={run} levelId={level.number} />
             </>
           ) : (
             <div className="empty">
@@ -223,12 +226,12 @@ export default function MLOps({ levelJson }) {
           <dl className="spec">
             <Spec k="Grid" v={`${level.W} × ${level.H}`} note={`${env.playable} playable cells, side strips included`} />
             <Spec k="Colours" v={level.colors.length} note={level.colors.join(', ')} />
-            <Spec k="Episode" v={`${level.moves} moves`} note={`win by clearing ${level.goal} swirl layers`} />
+            <Spec k="Episode" v={`${level.moves} moves`} note={`win by clearing ${goalText}`} />
             <Spec k="Actions" v="swap · tap" note="swap two neighbours, or tap a special to fire it" />
             <Spec k="Legal at start" v={env.legalAtStart} note="seed 1" />
             <Spec k="Max legal seen" v={stats ? stats.maxActions : '—'} note={stats ? 'in the current run' : 'run an evaluation'} />
             <Spec k="Fixed action space" v={3 * level.W * level.H} note="proposed for encode.js: right-swap, down-swap, tap per cell" />
-            <Spec k="Reward" v="layers + 50" note="swirl layers cleared per turn, +50 on a win" />
+            <Spec k="Reward" v="goal + 50" note="goal units cleared per turn (swirl layers, jelly, bubblegum), +50 on a win" />
             <Spec k="Stochastic" v="refills" note="new candies come from the seeded rng; search should average several futures" />
           </dl>
         </section>
@@ -245,12 +248,13 @@ export default function MLOps({ levelJson }) {
               <thead>
                 <tr>
                   <th>When</th>
+                  <th>Level</th>
                   <th>Policy</th>
                   <th className="num">Games</th>
                   <th className="num">Seeds</th>
                   <th className="num">Win rate</th>
                   <th className="num">95% CI</th>
-                  <th className="num">Layers cleared</th>
+                  <th className="num">Goal cleared</th>
                   <th className="num">Avg score</th>
                   <th className="num">ms/game</th>
                 </tr>
@@ -259,6 +263,7 @@ export default function MLOps({ levelJson }) {
                 {history.map((h) => (
                   <tr key={h.id}>
                     <td>{new Date(h.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                    <td className="num">{h.levelId ?? '—'}</td>
                     <td>{POLICIES[h.policy]?.label ?? h.policy}</td>
                     <td className="num">{h.n}</td>
                     <td className="num mono">{h.seed0}–{h.seed0 + h.n - 1}</td>
@@ -289,11 +294,11 @@ export default function MLOps({ levelJson }) {
 }
 
 /** Links that replay one game of this run on the Play page, with animations. */
-function WatchLinks({ run }) {
+function WatchLinks({ run, levelId }) {
   const won = run.results.find((r) => r.status === 'won');
   const lost = run.results.find((r) => r.status === 'lost');
   if (!won && !lost) return null;
-  const href = (r) => `#/play?bot=${run.policy}&seed=${r.seed}`;
+  const href = (r) => `#/play?level=${levelId}&bot=${run.policy}&seed=${r.seed}`;
   return (
     <div className="watch">
       <span className="muted small">Watch a game from this run</span>
@@ -325,7 +330,7 @@ function Spec({ k, v, note }) {
   );
 }
 
-/** Where each game ended: how many swirl layers were still left. 0 = won. */
+/** Where each game ended: how much of the goal was still left. 0 = won. */
 function Histogram({ results, goal }) {
   const [hover, setHover] = useState(null);
   const bins = useMemo(() => {
@@ -343,7 +348,7 @@ function Histogram({ results, goal }) {
   return (
     <figure className="hist">
       <figcaption>
-        <span className="strong">Swirl layers left when the game ended</span>
+        <span className="strong">Goal left when the game ended</span>
         <span className="muted small"> · games per bucket</span>
       </figcaption>
       <div className="hist-plot" onMouseLeave={() => setHover(null)}>
@@ -360,12 +365,12 @@ function Histogram({ results, goal }) {
               onMouseEnter={() => setHover(i)}
               onFocus={() => setHover(i)}
               tabIndex={0}
-              aria-label={`${b.label === 'Won' ? 'Won' : `${b.label} layers left`}: ${b.n} games`}
+              aria-label={`${b.label === 'Won' ? 'Won' : `${b.label} left`}: ${b.n} games`}
             >
               <div className="hist-bar" style={{ height: `${(b.n / max) * 100}%` }} />
               {hover === i && (
                 <div className={`tip ${i > bins.length - 3 ? 'left' : ''}`} role="tooltip">
-                  <b>{b.label === 'Won' ? 'Won' : `${b.label} layers left`}</b>
+                  <b>{b.label === 'Won' ? 'Won' : `${b.label} left`}</b>
                   <span>{b.n} games · {pct(b.n / total)}</span>
                 </div>
               )}

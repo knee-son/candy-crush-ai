@@ -4,4 +4,5 @@ const files = import.meta.glob('../reference/levels/*.json', { eager: true, impo
 
 export const LEVELS = Object.values(files).sort((a, b) => a.id - b.id);
 export const levelById = (id) => LEVELS.find((l) => l.id === Number(id));
-export const DEFAULT_LEVEL = LEVELS[0];
+/** The app opens on the latest level (highest id). */
+export const DEFAULT_LEVEL = LEVELS[LEVELS.length - 1];

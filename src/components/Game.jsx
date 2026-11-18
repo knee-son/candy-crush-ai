@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildLevel } from '../game/level.js';
-import { swapCells } from '../game/engine.js';
+import { isFree, SPAWN_SPECIALS, swapCells } from '../game/engine.js';
 import { makeRng } from '../game/rng.js';
 import { legalActions, reset, step } from '../game/sim.js';
 import { BOT_SEED_SALT, POLICIES } from '../ai/bots.js';
-import { Blocker, Candy, CannonArt, PopArt, SvgDefs, SwirlIcon } from './Pieces.jsx';
+import { Blocker, BubblegumArt, Candy, CannonArt, GoalIcon, HoneyArt, JellyArt, PopArt } from './Pieces.jsx';
 import { CANDY_SWATCH } from './palette.js';
+import { GOAL_LABELS, levelFeatures } from '../levelInfo.js';
+
+const HINTS = {
+  swirl: 'match next to swirls to peel off their layers',
+  jelly: 'clear candies on the jelly',
+  bubblegum: 'hit the gum machines for bubblegum',
+};
+const CHIP_COLORS = { honey: '#ffc23a', jelly: '#a9c8ff', layer: '#ffd3e2' };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freshSeed = () => (Math.random() * 2 ** 32) >>> 0;
@@ -33,6 +41,7 @@ function useCellSize(level, reserveH = 0) {
 
 export default function Game({ levelJson, onRestart, bot = null }) {
   const level = useMemo(() => buildLevel(levelJson), [levelJson]);
+  const features = useMemo(() => levelFeatures(level), [level]);
   // The simulator owns the rules and the seeded rng; this component only animates what it returns.
   // In replay mode a bot plays a fixed seed, so the game is the same one the evaluation saw.
   const [seed] = useState(() => bot?.seed ?? freshSeed());
@@ -42,8 +51,9 @@ export default function Game({ levelJson, onRestart, bot = null }) {
       cells: sim0.cells,
       score: 0,
       moves: level.moves,
-      goalLeft: level.goal,
-      stripedOwed: sim0.stripedOwed,
+      goals: sim0.goals,
+      goalLeft: sim0.goalLeft,
+      owed: sim0.owed,
       phase: 'idle',
     }),
     [sim0, level],
@@ -140,7 +150,7 @@ export default function Game({ levelJson, onRestart, bot = null }) {
       const st = gRef.current;
       if (st.phase !== 'idle') return;
       const cells = st.cells;
-      if (!cells[a.y][a.x].candy || !cells[b.y][b.x].candy) return;
+      if (!isFree(cells[a.y][a.x]) || !isFree(cells[b.y][b.x])) return;
       setSelected(null);
       commit({ phase: 'busy' });
       const result = step(simState(), { type: 'swap', a, b });
@@ -169,7 +179,7 @@ export default function Game({ levelJson, onRestart, bot = null }) {
     const st = gRef.current;
     if (st.phase !== 'idle' || bot) return;
     const c = st.cells[y][x];
-    if (!c.candy) return setSelected(null);
+    if (!isFree(c)) return setSelected(null);
     if (selected && Math.abs(selected.x - x) + Math.abs(selected.y - y) === 1) {
       trySwap(selected, { x, y });
     } else if (c.candy.special) {
@@ -197,7 +207,7 @@ export default function Game({ levelJson, onRestart, bot = null }) {
       drag.current = null;
       const b = Math.abs(dx) > Math.abs(dy) ? { x: d.x + Math.sign(dx), y: d.y } : { x: d.x, y: d.y + Math.sign(dy) };
       const cells = gRef.current.cells;
-      if (cells[b.y]?.[b.x]?.candy && cells[d.y][d.x].candy) trySwap({ x: d.x, y: d.y }, b);
+      if (isFree(cells[b.y]?.[b.x]) && isFree(cells[d.y][d.x])) trySwap({ x: d.x, y: d.y }, b);
     };
     const up = () => {
       const d = drag.current;
@@ -244,7 +254,6 @@ export default function Game({ levelJson, onRestart, bot = null }) {
   return (
     <div className="play-layout" style={{ '--cell': `${cell}px` }}>
     <div className="game">
-      <SvgDefs />
       {bot && (
         <div className="replay-bar" role="status">
           <span className="rec-dot" aria-hidden="true" />
@@ -263,9 +272,13 @@ export default function Game({ levelJson, onRestart, bot = null }) {
           <div className="moves">{g.moves}</div>
           <div className="hud-label">moves</div>
         </div>
-        <div className="hud-goal" title="Swirl layers left to clear">
-          <SwirlIcon size={34} />
-          <span>{g.goalLeft}</span>
+        <div className={`hud-goal ${level.objectives.length > 1 ? 'multi' : ''}`}>
+          {level.objectives.map(({ kind }) => (
+            <span key={kind} className={`goal-chip ${g.goals[kind] === 0 ? 'done' : ''}`} title={`${GOAL_LABELS[kind]} left`}>
+              <GoalIcon kind={kind} size={level.objectives.length > 1 ? 26 : 34} />
+              <span>{g.goals[kind] === 0 ? '✓' : g.goals[kind]}</span>
+            </span>
+          ))}
         </div>
         <div className="hud-block score-block">
           <div className="hud-label">Score</div>
@@ -301,7 +314,7 @@ export default function Game({ levelJson, onRestart, bot = null }) {
               key={`cannon-${x}-${cannonShots[x] ?? 0}`}
               className={`cannon ${cannonShots[x] ? 'firing' : ''}`}
               style={{ left: lefts[x], width: cell, height: cell * 0.8, top: (s.y - 0.72) * cell }}>
-              <CannonArt />
+              <CannonArt drops={SPAWN_SPECIALS.filter((k) => s[k])} />
             </div>
           ))}
 
@@ -314,6 +327,16 @@ export default function Game({ levelJson, onRestart, bot = null }) {
                   style={pos(x, y)}
                 />
               ),
+            ),
+          )}
+
+          {g.cells.map((row, y) =>
+            row.map((c, x) =>
+              c.jelly > 0 ? (
+                <div key={`j-${x}-${y}-${c.jelly}`} className="jelly" style={pos(x, y)} title={`Jelly, ${c.jelly} layer${c.jelly > 1 ? 's' : ''}`}>
+                  <JellyArt layers={c.jelly} />
+                </div>
+              ) : null,
             ),
           )}
 
@@ -342,6 +365,16 @@ export default function Game({ levelJson, onRestart, bot = null }) {
               ),
             )}
           </div>
+
+          {g.cells.map((row, y) =>
+            row.map((c, x) =>
+              c.honey > 0 ? (
+                <div key={`hn-${x}-${y}-${c.honey}`} className="piece honey blocker-wrap" style={pos(x, y)} title={`Honey, ${c.honey} layer${c.honey > 1 ? 's' : ''}`}>
+                  <HoneyArt layers={c.honey} />
+                </div>
+              ) : null,
+            ),
+          )}
 
           {selected && <div className="selected-ring" style={pos(selected.x, selected.y)} />}
           {botMark.map((m, i) => <div key={i} className="selected-ring bot" style={pos(m.x, m.y)} />)}
@@ -395,11 +428,19 @@ export default function Game({ levelJson, onRestart, bot = null }) {
                 </div>
               );
             }
+            if (f.type === 'gumball') {
+              return (
+                <div key={f.id} className="fx piece gumball-fx" style={pos(f.x, f.y)}>
+                  <BubblegumArt />
+                </div>
+              );
+            }
+            const chip = CHIP_COLORS[f.type];
             return (
               <div
                 key={f.id}
-                className={`fx ${f.type === 'layer' ? 'chip' : 'pop'}`}
-                style={{ ...pos(f.x, f.y), '--fx-color': f.color ? CANDY_SWATCH[f.color] : '#ff9ab9' }}
+                className={`fx ${chip ? 'chip' : 'pop'}`}
+                style={{ ...pos(f.x, f.y), '--fx-color': f.color ? CANDY_SWATCH[f.color] : '#ff9ab9', '--chip-color': chip }}
               />
             );
           })}
@@ -420,18 +461,22 @@ export default function Game({ levelJson, onRestart, bot = null }) {
           {toast && <div className="toast">{toast}</div>}
         </div>
 
-        <p className="hint">Match 3 next to the pink swirls to peel off their layers.</p>
+        <p className="hint">Match 3: {level.objectives.map((o) => HINTS[o.kind]).join(', ')}.</p>
       </main>
     </div>
 
       <aside className="play-side" aria-label="Level details">
         <section className="side-card">
-          <h3>Objective</h3>
-          <p className="side-big">
-            <SwirlIcon size={22} /> {level.goal - g.goalLeft}
-            <span className="side-of"> / {level.goal} layers</span>
-          </p>
-          <div className="side-bar"><div style={{ width: `${((level.goal - g.goalLeft) / level.goal) * 100}%` }} /></div>
+          <h3>{level.objectives.length > 1 ? 'Objectives' : 'Objective'}</h3>
+          {level.objectives.map(({ kind, count }) => (
+            <div key={kind} className="side-goal">
+              <p className="side-big">
+                <GoalIcon kind={kind} size={22} /> {count - g.goals[kind]}
+                <span className="side-of"> / {count} {GOAL_LABELS[kind]}</span>
+              </p>
+              <div className="side-bar"><div style={{ width: `${((count - g.goals[kind]) / count) * 100}%` }} /></div>
+            </div>
+          ))}
           <p className="side-row"><span>Moves used</span><b>{level.moves - g.moves} / {level.moves}</b></p>
           <p className="side-row"><span>Stars</span><b>{'★'.repeat(stars)}{'☆'.repeat(t.length - stars)}</b></p>
         </section>
@@ -456,6 +501,17 @@ export default function Game({ levelJson, onRestart, bot = null }) {
           </ul>
           <p className="side-note">Tap a special to fire it (costs a move). Swap two specials for a combo.</p>
         </section>
+
+        {features.length > 0 && (
+          <section className="side-card">
+            <h3>On this board</h3>
+            <ul className="side-rules">
+              {features.map((f) => (
+                <li key={f.id}><b>{f.label}</b> {f.rule}</li>
+              ))}
+            </ul>
+          </section>
+        )}
       </aside>
 
       {(g.phase === 'won' || g.phase === 'lost') && (
@@ -469,7 +525,14 @@ export default function Game({ levelJson, onRestart, bot = null }) {
                 ))}
               </div>
             ) : (
-              <p>{g.goalLeft} swirl layers left.</p>
+              <p>
+                Still to go:{' '}
+                {level.objectives
+                  .filter((o) => g.goals[o.kind] > 0)
+                  .map((o) => `${g.goals[o.kind]} ${GOAL_LABELS[o.kind]}`)
+                  .join(', ')}
+                .
+              </p>
             )}
             <p>Score: {g.score.toLocaleString()}</p>
             <button className="primary" onClick={onRestart}>{bot ? 'Watch again' : 'Play again'}</button>

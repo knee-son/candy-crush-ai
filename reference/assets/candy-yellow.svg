@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Yellow candy: a lemon teardrop. Placeholder until candy-yellow.png is made. -->
+  <defs>
+    <radialGradient id="yb" cx="38%" cy="55%" r="65%">
+      <stop offset="0" stop-color="#fff3a0"/>
+      <stop offset="0.5" stop-color="#ffd21a"/>
+      <stop offset="1" stop-color="#c48a00"/>
+    </radialGradient>
+  </defs>
+  <path d="M50 8 C58 26 82 46 82 64 A32 30 0 0 1 18 64 C18 46 42 26 50 8 Z" fill="url(#yb)" stroke="#a87400" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M44 30 C38 42 30 50 30 60" fill="none" stroke="#fffbe0" stroke-width="7" stroke-linecap="round" opacity="0.75"/>
+  <ellipse cx="38" cy="70" rx="5" ry="3.5" fill="#fffbe0" opacity="0.6"/>
+</svg>

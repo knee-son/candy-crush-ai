@@ -14,10 +14,10 @@ export const loadLevelFiles = () =>
     .map((f) => readJson(resolve(ref, 'levels', f)))
     .sort((a, b) => a.id - b.id);
 
-/** Built level by id (default: the lowest id). */
+/** Built level by id (default: the latest, i.e. highest id, same as the app). */
 export function loadLevel(id) {
   const files = loadLevelFiles();
-  const json = id == null ? files[0] : files.find((l) => l.id === Number(id));
+  const json = id == null ? files[files.length - 1] : files.find((l) => l.id === Number(id));
   if (!json) throw new Error(`No level ${id} in reference/levels/ (have: ${files.map((l) => l.id).join(', ')})`);
   return buildLevel(json);
 }

@@ -67,6 +67,8 @@ const SHAPES = {
   orange: 'tall egg-shaped',
   green: 'rounded-square jelly cube',
   purple: 'hexagon gem',
+  yellow: 'teardrop-shaped',
+  red: 'jelly bean',
 }
 
 function quoteAfter(md, heading) {
@@ -124,6 +126,8 @@ function referencesFor(file, colour) {
     'swirl-2.png': ['swirl-1.png'], 'swirl-3.png': ['swirl-1.png'],
     'swirl-4.png': ['swirl-3.png', 'swirl-1.png'], 'swirl-5.png': ['swirl-4.png', 'swirl-1.png'],
     'dark-spiral.png': ['swirl-1.png', FIRST],
+    'jelly-2.png': ['jelly-1.png'],
+    'honey-2.png': ['honey-1.png'], 'honey-3.png': ['honey-2.png', 'honey-1.png'],
     'tile-b.png': ['tile-a.png'],
     'star-off.png': ['star-on.png'],
     'bg-portrait.jpg': ['bg-landscape.jpg'],
@@ -199,7 +203,7 @@ function buildJobs(md) {
 
 // Jobs that are a variation of their first reference rather than a new object in the same style.
 function sameObject(file) {
-  return /^swirl-[2-5]\.png$/.test(file) || file === 'tile-b.png' || file === 'star-off.png' ||
+  return /^swirl-[2-5]\.png$/.test(file) || /^(jelly-2|honey-[23])\.png$/.test(file) || file === 'tile-b.png' || file === 'star-off.png' ||
     /^candy-\w+-(h|v|wrap|armed)\.png$/.test(file)
 }
 
@@ -330,21 +334,30 @@ function writeGallery(jobs) {
   const candidates = [...files].filter((f) => /\.cand-\d+\.png$/.test(f)).sort()
   const log = readLog()
   const firstJob = jobs.find((j) => j.file === FIRST)
+  // A missing PNG may have a hand-made SVG stand-in with the same name (candy-yellow.svg); the game uses it.
+  const placeholderOf = (f) => {
+    const svg = f.replace(/\.(png|jpe?g)$/i, '.svg')
+    return svg !== f && !files.has(f) && files.has(svg) ? svg : null
+  }
   // Click a card to flip it over to its prompt; the copy button copies that prompt.
   const card = (f, label, job) => {
-    const has = files.has(f)
-    const src = has ? `${encodeURI(f)}?v=${stamp(f)}` : ''
+    const ph = placeholderOf(f)
+    const shown = ph ?? f
+    const has = files.has(shown)
+    const src = has ? `${encodeURI(shown)}?v=${stamp(shown)}` : ''
     // Show the prompt the file was actually made with, if it differs from today's README.
     const made = log[f]?.prompt
     const prompt = made ?? job?.prompt ?? ''
     const refs = log[f]?.refs ?? job?.refs ?? []
     const note = made && job && made !== job.prompt ? '<p class="note">Made with an older prompt; the README has changed since.</p>' : ''
-    return `<figure class="card${has ? '' : ' missing'}" tabindex="0" role="button" aria-pressed="false" aria-label="${escapeHtml(f)}: show prompt">
+    const state = ph ? 'placeholder' : has ? 'made' : 'missing'
+    return `<figure class="card ${state}" data-state="${state}" tabindex="0" role="button" aria-pressed="false" aria-label="${escapeHtml(f)}: show prompt">
   <div class="inner">
     <div class="face front">
+      ${ph ? `<span class="badge" title="No PNG yet. The game uses ${escapeHtml(ph)} until one is made.">SVG placeholder</span>` : ''}
       <div class="big">${has ? `<img src="${src}" alt="">` : '<span>not made yet</span>'}</div>
       <div class="small">${has ? `<img src="${src}" width="64" height="64" alt=""><img src="${src}" width="48" height="48" alt="">` : ''}</div>
-      <figcaption><code>${escapeHtml(f)}</code><br>${escapeHtml(label)}</figcaption>
+      <figcaption><code>${escapeHtml(f)}</code>${ph ? ` <span class="ph-name">(showing <code>${escapeHtml(ph)}</code>)</span>` : ''}<br>${escapeHtml(label)}</figcaption>
     </div>
     <div class="face back">
       <div class="back-head"><code>${escapeHtml(f)}</code>
@@ -357,15 +370,18 @@ function writeGallery(jobs) {
   }
   const sections = [...new Set(jobs.map((j) => j.section))]
   const done = jobs.filter((j) => files.has(j.file)).length
-  const meter = (n, total, label, cls = '') => {
-    const pct = total ? Math.round((n / total) * 100) : 0
+  const placeholders = jobs.filter((j) => placeholderOf(j.file)).length
+  // Made PNGs fill the bar; SVG placeholders show as a lighter stripe after them.
+  const meter = (n, ph, total, label, cls = '') => {
+    const pct = (k) => (total ? (k / total) * 100 : 0).toFixed(1)
     return `<div class="meter${cls}${n === total ? ' full' : ''}" role="progressbar" aria-label="${escapeHtml(label)}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${n}">
-  <div class="track"><div class="fill" style="width:${pct}%"></div></div><span class="count">${n}/${total}</span></div>`
+  <div class="track"><div class="fill" style="width:${pct(n)}%"></div><div class="fill ph" style="width:${pct(ph)}%"></div></div><span class="count">${n}/${total}${ph ? ` <i>+${ph} svg</i>` : ''}</span></div>`
   }
   const section = (s) => {
     const list = jobs.filter((j) => j.section === s)
     const n = list.filter((j) => files.has(j.file)).length
-    return `<div class="section-head"><h2>${escapeHtml(s)}</h2>${meter(n, list.length, `${s} progress`, ' mini')}</div>
+    const ph = list.filter((j) => placeholderOf(j.file)).length
+    return `<div class="section-head"><h2>${escapeHtml(s)}</h2>${meter(n, ph, list.length, `${s} progress`, ' mini')}</div>
 <div class="grid">${list.map((j) => card(j.file, j.asset, j)).join('\n')}</div>`
   }
   const html = `<!doctype html>
@@ -399,8 +415,15 @@ function writeGallery(jobs) {
   body.grey img { filter: grayscale(1); }
   body.light .big, body.light .small { background: #f4f1ff; }
   .meter { display: flex; align-items: center; gap: 10px; max-width: 520px; margin: 8px 0 10px; }
-  .track { flex: 1; height: 10px; border-radius: 99px; background: var(--cell-b); overflow: hidden; box-shadow: inset 0 0 0 1px var(--cell-a); }
-  .fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5fb8ff, var(--accent)); transition: width .4s ease; }
+  .track { flex: 1; display: flex; height: 10px; border-radius: 99px; background: var(--cell-b); overflow: hidden; box-shadow: inset 0 0 0 1px var(--cell-a); }
+  .fill { height: 100%; background: linear-gradient(90deg, #5fb8ff, var(--accent)); transition: width .4s ease; }
+  .fill.ph { background: repeating-linear-gradient(135deg, #ffc46b 0 4px, #c9913f 4px 8px); opacity: .7; }
+  .count i { font-style: normal; color: #ffc46b; }
+  .badge { position: absolute; top: 8px; left: 8px; z-index: 1; padding: 2px 7px; border-radius: 99px; background: #ffc46b; color: #2a1a00; font-size: 11px; font-weight: 700; }
+  .front { position: relative; }
+  .card.placeholder .big { box-shadow: inset 0 0 0 2px #ffc46b; }
+  .ph-name { color: var(--muted); }
+  body.only-todo .card.made { display: none; }
   .meter.full .fill { background: var(--accent); }
   .count { flex: none; min-width: 44px; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
   .meter.full .count { color: var(--accent); }
@@ -410,10 +433,11 @@ function writeGallery(jobs) {
 </style></head>
 <body>
 <h1>Asset gallery</h1>
-${meter(done, jobs.length, 'Overall progress')}
-<div class="bar"><span>${done} of ${jobs.length} made. Click a card to flip it to its prompt. Small previews are 64 and 48 px.</span>
+${meter(done, placeholders, jobs.length, 'Overall progress')}
+<div class="bar"><span>${done} of ${jobs.length} made${placeholders ? `, ${placeholders} more with an SVG placeholder (the game uses it until the PNG exists)` : ''}. Click a card to flip it to its prompt. Small previews are 64 and 48 px.</span>
   <label><input type="checkbox" onchange="document.body.classList.toggle('grey', this.checked)"> Greyscale (shape test)</label>
-  <label><input type="checkbox" onchange="document.body.classList.toggle('light', this.checked)"> Light backdrop (finds baked-in white)</label></div>
+  <label><input type="checkbox" onchange="document.body.classList.toggle('light', this.checked)"> Light backdrop (finds baked-in white)</label>
+  <label><input type="checkbox" onchange="document.body.classList.toggle('only-todo', this.checked)"> Only art still to make</label></div>
 ${candidates.length ? `<h2>Candidates for ${FIRST}: rename the best one to ${FIRST}, delete the rest, run again</h2>
 <div class="grid">${candidates.map((f) => card(f, 'candidate', firstJob)).join('\n')}</div>` : ''}
 ${sections.map(section).join('\n')}

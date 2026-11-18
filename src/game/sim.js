@@ -1,22 +1,27 @@
 // Headless game simulator: one whole player turn per call, no React, no timers.
 // The UI replays the returned `frames` with animations; bots and training ignore them.
 //
-// state  = { level, rng, cells, score, moves, goalLeft, stripedOwed, status: 'playing' | 'won' | 'lost' }
-//          stripedOwed = striped candies the cannons still have to drop (see level.stripedRate).
+// state  = { level, rng, cells, score, moves, goals, goalLeft, owed, status: 'playing' | 'won' | 'lost' }
+//          goals    = what is still to do per objective kind, e.g. { swirl: 40, jelly: 12, bubblegum: 9 };
+//          goalLeft = their sum (0 = won).
+//          owed     = specials the cannons still have to drop, per kind: { striped, fish, wrap } (see level.rates).
 // action = { type: 'swap', a: {x,y}, b: {x,y} }   swap two neighbouring candies (costs a move)
 //        | { type: 'tap', x, y }                 set off a special candy on its own (costs a move)
-// frame  = a snapshot patch ({ cells?, score?, goalLeft?, moves?, stripedOwed?, status? }) plus { events?, toast?, delay }.
+// frame  = a snapshot patch ({ cells?, score?, goals?, goalLeft?, moves?, owed?, status? }) plus { events?, toast?, delay }.
 //
 // `step` never mutates the state you pass in, except that the shared rng advances.
 // To branch (e.g. tree search), copy first with `cloneState`.
 
 import {
-  applyGravity, comboHits, findGroups, hasMove, isComboSwap, key, randomizeBoard, resolveStep, shuffle, swapCells, swapMatcher,
+  applyGravity, comboHits, findGroups, hasMove, isComboSwap, isFree, key, noneOwed, randomizeBoard, removeGumMachines,
+  resolveStep, shuffle, SPAWN_SPECIALS, swapCells, swapMatcher,
 } from './engine.js';
 import { makeRng } from './rng.js';
 
 export const DELAY = { swap: 190, resolve: 230, gravity: 290, shuffle: 400 };
 const WIN_BONUS = 50;
+
+const sumGoals = (goals) => Object.values(goals).reduce((s, n) => s + n, 0);
 
 export function reset(level, seed = 1) {
   const rng = makeRng(seed);
@@ -26,17 +31,22 @@ export function reset(level, seed = 1) {
     cells: randomizeBoard(level.cells, level.colors, rng),
     score: 0,
     moves: level.moves,
+    goals: { ...level.goals },
     goalLeft: level.goal,
-    stripedOwed: 0,
+    owed: noneOwed(),
     status: 'playing',
   };
 }
 
-/** Adds this move's striped-candy quota: `count` every `every` moves (on moves every, 2·every, …). */
+/** Adds this move's quota of cannon specials: `count` every `every` moves (on moves every, 2·every, …), per kind. */
 function creditQuota(state, movesLeft) {
-  const { count, every } = state.level.stripedRate;
   const made = state.level.moves - movesLeft;
-  return { ...state, stripedOwed: state.stripedOwed + (made % every === 0 ? count : 0) };
+  const owed = { ...state.owed };
+  for (const k of SPAWN_SPECIALS) {
+    const { count, every } = state.level.rates[k];
+    if (made % every === 0) owed[k] += count;
+  }
+  return { ...state, owed };
 }
 
 /** Independent copy of a state, including its own copy of the rng position. */
@@ -52,10 +62,10 @@ export function legalActions(state) {
   const makesMatch = swapMatcher(cells);
   cells.forEach((row, y) =>
     row.forEach((c, x) => {
-      if (!c.candy) return;
+      if (!isFree(c)) return;
       for (const [dx, dy] of [[1, 0], [0, 1]]) {
         const b = { x: x + dx, y: y + dy };
-        if (!cells[b.y]?.[b.x]?.candy) continue;
+        if (!isFree(cells[b.y]?.[b.x])) continue;
         const a = { x, y };
         if (isComboSwap(cells, a, b) || makesMatch(a, b)) actions.push({ type: 'swap', a, b });
       }
@@ -63,6 +73,13 @@ export function legalActions(state) {
     }),
   );
   return actions;
+}
+
+/** Takes a step's goal progress off the remaining goals (never below zero). */
+function applyProgress(goals, cleared) {
+  const next = { ...goals };
+  for (const k of Object.keys(next)) next[k] = Math.max(0, next[k] - (cleared[k] ?? 0));
+  return next;
 }
 
 /**
@@ -74,23 +91,33 @@ export function cascade(state, cells, opts = {}) {
   const frames = [];
   let cur = cells;
   let score = state.score;
-  let goalLeft = state.goalLeft;
+  let goals = state.goals;
   let combo = 0;
   let first = true;
-  let stripedOwed = state.stripedOwed;
+  let owed = state.owed;
   for (let guard = 0; guard < 60; guard++) {
     const r = resolveStep(cur, { ...(first ? opts : {}), rng });
     first = false;
     if (!r.did) break;
     combo++;
     score += r.score * Math.min(combo, 4);
-    goalLeft = Math.max(0, goalLeft - r.swirlLayers);
-    frames.push({ cells: r.cells, score, goalLeft, events: r.events, delay: DELAY.resolve });
-    const g = applyGravity(r.cells, level, rng, stripedOwed);
-    ({ cells: cur, stripedOwed } = g);
+    const hadGum = goals.bubblegum > 0;
+    goals = applyProgress(goals, r.cleared);
+    let after = r.cells;
+    let events = r.events;
+    // The last bubblegum collected: every gum machine leaves the board.
+    if (hadGum && goals.bubblegum === 0) {
+      const g = removeGumMachines(after);
+      after = g.cells;
+      events = [...events, ...g.events];
+    }
+    frames.push({ cells: after, score, goals, goalLeft: sumGoals(goals), events, delay: DELAY.resolve });
+    const g = applyGravity(after, level, rng, owed);
+    ({ cells: cur, owed } = g);
     frames.push({ cells: cur, events: g.events.length ? g.events : undefined, delay: DELAY.gravity });
   }
   if (combo >= 3) frames.push({ toast: combo >= 5 ? 'Sweet!' : 'Nice!', delay: 0 });
+  const goalLeft = sumGoals(goals);
   if (goalLeft > 0 && !hasMove(cur)) {
     const shuffled = shuffle(cur, rng);
     if (shuffled !== cur) {
@@ -98,17 +125,19 @@ export function cascade(state, cells, opts = {}) {
       frames.push({ cells: cur, toast: 'Shuffle!', delay: DELAY.shuffle });
     }
   }
-  return { frames, cells: cur, score, goalLeft, combo, stripedOwed };
+  return { frames, cells: cur, score, goals, goalLeft, combo, owed };
 }
 
-function finish(state, cells, score, goalLeft, moves, frames, stripedOwed) {
+function finish(state, run, moves, frames) {
+  const { cells, goals, goalLeft, owed } = run;
+  let { score } = run;
   let status = 'playing';
   if (goalLeft <= 0) {
     status = 'won';
     score += moves * 1000;
   } else if (moves <= 0) status = 'lost';
-  frames.push({ score, status, stripedOwed, delay: 0 });
-  return { ...state, cells, score, goalLeft, moves, stripedOwed, status };
+  frames.push({ score, status, owed, delay: 0 });
+  return { ...state, cells, score, goals, goalLeft, moves, owed, status };
 }
 
 const invalid = (state) => ({ state, frames: [], valid: false, reward: 0, done: state.status !== 'playing' });
@@ -123,7 +152,7 @@ export function step(state, action) {
   if (action.type === 'swap') {
     const { a, b } = action;
     const { cells } = state;
-    if (!cells[a.y]?.[a.x]?.candy || !cells[b.y]?.[b.x]?.candy) return invalid(state);
+    if (!isFree(cells[a.y]?.[a.x]) || !isFree(cells[b.y]?.[b.x])) return invalid(state);
     if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) !== 1) return invalid(state);
     const swapped = swapCells(cells, a, b);
     if (isComboSwap(cells, a, b)) {
@@ -138,7 +167,8 @@ export function step(state, action) {
       run = cascade(creditQuota(state, moves), swapped, { preferKeys: [key(b.x, b.y), key(a.x, a.y)] });
     } else return invalid(state);
   } else if (action.type === 'tap') {
-    if (!state.cells[action.y]?.[action.x]?.candy?.special) return invalid(state);
+    const c = state.cells[action.y]?.[action.x];
+    if (!isFree(c) || !c.candy.special) return invalid(state);
     moves -= 1;
     frames.push({ moves, delay: 0 });
     run = cascade(creditQuota(state, moves), state.cells, { extraHits: [[action.x, action.y]] });
@@ -146,7 +176,7 @@ export function step(state, action) {
 
   frames.push(...run.frames);
   const goalBefore = state.goalLeft;
-  const next = finish(state, run.cells, run.score, run.goalLeft, moves, frames, run.stripedOwed);
+  const next = finish(state, run, moves, frames);
   const reward = goalBefore - next.goalLeft + (next.status === 'won' ? WIN_BONUS : 0);
   return { state: next, frames, valid: true, reward, done: next.status !== 'playing' };
 }

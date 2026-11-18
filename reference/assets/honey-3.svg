@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Honey, 3 layers: amber syrup over the cell; the candy or blocker inside shows through. -->
+  <defs>
+    <linearGradient id="h" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd76a"/>
+      <stop offset="1" stop-color="#c46e00"/>
+    </linearGradient>
+  </defs>
+  <path d="M4 14 Q4 4 14 4 H86 Q96 4 96 14 V80 Q96 88 90 88 Q86 98 80 88 H64 Q58 100 52 88 H30 Q24 96 18 88 H12 Q4 88 4 80 Z" fill="url(#h)" fill-opacity="0.82" stroke="#b86a00" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M16 18 Q16 12 24 12 H44" fill="none" stroke="#fff6d0" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+  <path d="M14 36 Q30 28 50 36 T86 36" fill="none" stroke="#8a4b00" stroke-width="3" opacity="0.6"/><path d="M14 60 Q30 52 50 60 T86 60" fill="none" stroke="#8a4b00" stroke-width="3" opacity="0.6"/>
+</svg>

@@ -27,13 +27,16 @@ const pieceKey = (c) => {
   if (c.blocker) return c.blocker.kind === 'swirl' ? `b:swirl:${Math.min(5, c.blocker.layers)}` : `b:${c.blocker.kind}`;
   return null;
 };
+// Per cell: 0 = air, 1 = empty, else [candyId | null, piece key | null, drop, blocker layers, jelly, honey].
 const encodeCells = (cells) =>
   cells.map((row) =>
     row.map((c) => {
       if (c.void) return 0;
-      if (c.candy) return [c.candy.id, pieceKey(c), c.candy.drop || 0];
-      if (c.blocker) return [null, pieceKey(c), 0, c.blocker.layers];
-      return 1;
+      const jelly = c.jelly || 0;
+      const honey = c.honey || 0;
+      if (c.candy) return [c.candy.id, pieceKey(c), c.candy.drop || 0, 0, jelly, honey];
+      if (c.blocker) return [null, pieceKey(c), 0, c.blocker.layers, jelly, honey];
+      return jelly || honey ? [null, null, 0, 0, jelly, honey] : 1;
     }),
   );
 
@@ -41,10 +44,10 @@ const describe = (a) => (a.type === 'swap' ? `swap (${a.a.x},${a.a.y}) ↔ (${a.
 
 let state = reset(level, seed);
 const botRng = makeRng(seed ^ BOT_SEED_SALT);
-let snap = { cells: state.cells, score: state.score, moves: state.moves, goalLeft: state.goalLeft };
+let snap = { cells: state.cells, score: state.score, moves: state.moves, goals: state.goals, goalLeft: state.goalLeft };
 const frames = [];
 const turns = [];
-const push = (extra) => frames.push({ cells: encodeCells(snap.cells), score: snap.score, moves: snap.moves, goalLeft: snap.goalLeft, ...extra });
+const push = (extra) => frames.push({ cells: encodeCells(snap.cells), score: snap.score, moves: snap.moves, goals: snap.goals, goalLeft: snap.goalLeft, ...extra });
 push({ delay: 1200, turn: 0 });
 
 while (state.status === 'playing') {
@@ -66,7 +69,7 @@ while (state.status === 'playing') {
   turns[turns.length - 1].layers = goalBefore - state.goalLeft;
   frames[frames.length - 1].delay = 700;
 }
-const result = { status: state.status, score: state.score, goalLeft: state.goalLeft, movesLeft: state.moves, turns: turns.length };
+const result = { status: state.status, score: state.score, goals: state.goals, goalLeft: state.goalLeft, movesLeft: state.moves, turns: turns.length };
 
 // Same game as the evaluation? (playGame is what the MLOps page runs.)
 const check = playGame(level, policyId, seed);
@@ -80,11 +83,16 @@ const { createElement: h } = await import('react');
 const { renderToStaticMarkup } = await import('react-dom/server');
 const Pieces = await vite.ssrLoadModule('/src/components/Pieces.jsx');
 const keys = new Set();
-frames.forEach((f) => f.cells.flat().forEach((c) => Array.isArray(c) && keys.add(c[1])));
+frames.forEach((f) => f.cells.flat().forEach((c) => Array.isArray(c) && c[1] && keys.add(c[1])));
 level.colors.forEach((col) => keys.add(`c:${col}:fish`)); // fish effects
 const pieces = {};
 level.colors.forEach((col) => (pieces[`pop:${col}`] = renderToStaticMarkup(h(Pieces.PopArt, { color: col }))));
-pieces.cannon = renderToStaticMarkup(h(Pieces.CannonArt));
+const { SPAWN_SPECIALS } = await vite.ssrLoadModule('/src/game/engine.js');
+const cannonDrops = (s) => SPAWN_SPECIALS.filter((k) => s[k]);
+for (const s of level.spawners.values()) pieces[`cannon:${cannonDrops(s)}`] ??= renderToStaticMarkup(h(Pieces.CannonArt, { drops: cannonDrops(s) }));
+[1, 2].forEach((n) => (pieces[`jelly:${n}`] = renderToStaticMarkup(h(Pieces.JellyArt, { layers: n }))));
+[1, 2, 3].forEach((n) => (pieces[`honey:${n}`] = renderToStaticMarkup(h(Pieces.HoneyArt, { layers: n }))));
+pieces.gumball = renderToStaticMarkup(h(Pieces.BubblegumArt));
 for (const k of keys) {
   const [t, a, b] = k.split(':');
   pieces[k] = renderToStaticMarkup(
@@ -92,7 +100,8 @@ for (const k of keys) {
   );
 }
 const defs = renderToStaticMarkup(h(Pieces.SvgDefs));
-const swirlIcon = renderToStaticMarkup(h(Pieces.SwirlIcon, { size: 30 }));
+const goalIcons = Object.fromEntries(level.objectives.map((o) => [o.kind, renderToStaticMarkup(h(Pieces.GoalIcon, { kind: o.kind, size: level.objectives.length > 1 ? 24 : 30 }))]));
+const { GOAL_LABELS } = await vite.ssrLoadModule('/src/levelInfo.js');
 const { CANDY_SWATCH } = await vite.ssrLoadModule('/src/components/palette.js');
 await vite.close();
 
@@ -103,17 +112,18 @@ const data = {
   seed,
   level: {
     number: level.number, moves: level.moves, goal: level.goal, H: level.H, W: level.W,
-    colType: level.colType, voidCol: level.voidCol, spawners: [...level.spawners].map(([x, s]) => [x, s.y]), thresholds: level.thresholds,
+    colType: level.colType, voidCol: level.voidCol, spawners: [...level.spawners].map(([x, s]) => [x, s.y, `cannon:${cannonDrops(s)}`]), thresholds: level.thresholds,
+    objectives: level.objectives, goalLabels: GOAL_LABELS,
   },
   frames, turns, result, pieces, swatch: CANDY_SWATCH,
 };
 
 mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, page(data, css, defs, swirlIcon));
+writeFileSync(out, page(data, css, defs, goalIcons));
 console.log(`${result.status} in ${result.turns} turns, score ${result.score}, ${frames.length} frames → ${out}`);
 
 // ---------- page ----------
-function page(d, css, defs, swirlIcon) {
+function page(d, css, defs, goalIcons) {
   const json = JSON.stringify(d).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html lang="en">
@@ -167,7 +177,7 @@ ${defs}
     <div class="title"><h1>${d.title}</h1><p>Recorded from the simulator with <code>node sim/capture.js</code>. Every frame is the real game state.</p></div>
     <header class="hud">
       <div class="hud-block"><div class="hud-label">Level ${d.level.number}</div><div class="moves" id="moves"></div><div class="hud-label">moves</div></div>
-      <div class="hud-goal">${swirlIcon}<span id="goal"></span></div>
+      <div class="hud-goal${d.level.objectives.length > 1 ? ' multi' : ''}">${d.level.objectives.map((o) => `<span class="goal-chip" data-goal="${o.kind}">${goalIcons[o.kind]}<span></span></span>`).join('')}</div>
       <div class="hud-block"><div class="hud-label">Score</div><div class="score" id="score"></div><div class="star-bar"><div class="star-fill" id="fill"></div></div></div>
     </header>
     <div class="board" id="board"></div>
@@ -209,19 +219,40 @@ first.forEach((row, y) => row.forEach((c, x) => { if (!c) return; const t = L.co
   r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x); r.y0 = Math.min(r.y0, y); r.y1 = Math.max(r.y1, y); }));
 Object.values(regions).forEach((r) => { const p = div('panel'); Object.assign(p.style, { left: lefts[r.x0] - 5 + 'px', top: r.y0 * CELL - 5 + 'px', width: lefts[r.x1] + CELL - lefts[r.x0] + 10 + 'px', height: (r.y1 - r.y0 + 1) * CELL + 10 + 'px' }); });
 const cannons = {};
-L.spawners.forEach(([x, y]) => { const c = (cannons[x] = div('cannon')); Object.assign(c.style, { left: lefts[x] + 'px', width: CELL + 'px', height: CELL * 0.8 + 'px', top: (y - 0.72) * CELL + 'px' }); c.innerHTML = D.pieces.cannon; });
+L.spawners.forEach(([x, y, k]) => { const c = (cannons[x] = div('cannon')); Object.assign(c.style, { left: lefts[x] + 'px', width: CELL + 'px', height: CELL * 0.8 + 'px', top: (y - 0.72) * CELL + 'px' }); c.innerHTML = D.pieces[k]; });
 first.forEach((row, y) => row.forEach((c, x) => { if (c) place(div('tile' + ((x + y) % 2 ? ' odd' : '')), x, y); }));
+const jellyLayer = div('jelly-layer');
 const blockerLayer = div('blocker-layer');
 const candyLayer = div('candy-layer'); candyLayer.style.width = boardW + 'px'; candyLayer.style.height = boardH + 'px';
+const honeyLayer = div('honey-layer');
 const markLayer = div('mark-layer'), fxLayer = div('fx-layer');
 
 let blockers = new Map(), candies = new Map();
+// Jelly and honey: one element per cell, redrawn when the layer count changes.
+const overlays = { jelly: { layer: jellyLayer, map: new Map(), idx: 4, cls: 'jelly' }, honey: { layer: honeyLayer, map: new Map(), idx: 5, cls: 'piece honey' } };
+function renderOverlays(f, animate) {
+  for (const [name, o] of Object.entries(overlays)) {
+    const seen = new Set();
+    f.cells.forEach((row, y) => row.forEach((c, x) => {
+      const n = Array.isArray(c) ? c[o.idx] || 0 : 0;
+      if (!n) return;
+      const key = x + ',' + y; seen.add(key);
+      const cur = o.map.get(key);
+      if (cur && cur.n === n) return;
+      cur?.el.remove();
+      const el = div(o.cls + (cur && animate ? ' blocker-wrap' : ''), o.layer); place(el, x, y); el.innerHTML = D.pieces[name + ':' + Math.min(n, name === 'jelly' ? 2 : 3)];
+      o.map.set(key, { el, n });
+    }));
+    for (const [key, v] of o.map) if (!seen.has(key)) { v.el.remove(); o.map.delete(key); }
+  }
+}
 function render(f, animate) {
   board.classList.toggle('no-anim', !animate);
   const seenB = new Set(), seenC = new Set();
   f.cells.forEach((row, y) => row.forEach((c, x) => {
     if (!Array.isArray(c)) return;
     const [id, k, drop] = c;
+    if (!k) return;
     if (id == null) {
       const key = x + ',' + y; seenB.add(key);
       const cur = blockers.get(key);
@@ -241,12 +272,13 @@ function render(f, animate) {
       place(cur.el, x, y);
     }
   }));
+  renderOverlays(f, animate);
   for (const [key, b] of blockers) if (!seenB.has(key)) { b.el.remove(); blockers.delete(key); }
   for (const [id, c] of candies) if (!seenC.has(id)) { c.el.remove(); candies.delete(id); }
   markLayer.innerHTML = '';
   (f.mark || []).forEach((m) => place(div('selected-ring bot', markLayer), m.x, m.y));
   document.getElementById('moves').textContent = f.moves;
-  document.getElementById('goal').textContent = f.goalLeft;
+  document.querySelectorAll('[data-goal]').forEach((el) => { const n = f.goals[el.dataset.goal]; el.classList.toggle('done', n === 0); el.lastChild.textContent = n === 0 ? '✓' : n; });
   document.getElementById('score').textContent = f.score.toLocaleString();
   const max = L.thresholds[L.thresholds.length - 1];
   document.getElementById('fill').style.width = Math.min(100, (f.score / max) * 100) + '%';
@@ -276,9 +308,13 @@ function effect(e) {
     Object.assign(el.style, { left: lefts[e.x] + CELL / 2 - CELL * (r + 0.5) + 'px', top: e.y * CELL + CELL / 2 - CELL * (r + 0.5) + 'px', width: CELL * (2 * r + 1) + 'px', height: CELL * (2 * r + 1) + 'px' });
   } else if (e.type === 'pop') {
     el = div('fx pop-img', fxLayer); place(el, e.x, e.y); el.innerHTML = D.pieces['pop:' + e.color] || '';
+  } else if (e.type === 'gumball') {
+    el = div('fx piece gumball-fx', fxLayer); place(el, e.x, e.y); el.innerHTML = D.pieces.gumball;
   } else {
-    el = div('fx ' + (e.type === 'layer' ? 'chip' : 'pop'), fxLayer); place(el, e.x, e.y);
+    const chip = { honey: '#ffc23a', jelly: '#a9c8ff', layer: '#ffd3e2' }[e.type];
+    el = div('fx ' + (chip ? 'chip' : 'pop'), fxLayer); place(el, e.x, e.y);
     el.style.setProperty('--fx-color', e.color ? D.swatch[e.color] : '#ff9ab9');
+    if (chip) el.style.setProperty('--chip-color', chip);
   }
   setTimeout(() => el.remove(), 550);
 }
@@ -294,8 +330,8 @@ D.turns.forEach((t) => {
 });
 const R = D.result;
 document.getElementById('result').innerHTML = R.status === 'won'
-  ? '<b>Won</b> in ' + R.turns + ' turns with ' + R.movesLeft + ' moves left. Final score <b>' + R.score.toLocaleString() + '</b> (includes 1,000 per move left). Right column: swirl layers cleared that turn.'
-  : '<b>Lost</b> with ' + R.goalLeft + ' layers left. Score ' + R.score.toLocaleString() + '.';
+  ? '<b>Won</b> in ' + R.turns + ' turns with ' + R.movesLeft + ' moves left. Final score <b>' + R.score.toLocaleString() + '</b> (includes 1,000 per move left). Right column: goal units cleared that turn.'
+  : '<b>Lost</b> with ' + L.objectives.filter((o) => R.goals[o.kind] > 0).map((o) => R.goals[o.kind] + ' ' + L.goalLabels[o.kind]).join(', ') + ' left. Score ' + R.score.toLocaleString() + '.';
 
 // playback
 const scrub = document.getElementById('scrub'), fn = document.getElementById('fn'), playBtn = document.getElementById('play');

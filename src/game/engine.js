@@ -3,7 +3,7 @@ import { newId } from './level.js';
 export const key = (x, y) => `${x},${y}`;
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-export const SCORE = { candy: 60, swirlLayer: 100, dark: 200, special: 120 };
+export const SCORE = { candy: 60, swirlLayer: 100, dark: 200, special: 120, jelly: 100, honey: 80, bubblegum: 150 };
 
 export function cloneCells(cells) {
   return cells.map((row) =>
@@ -12,9 +12,13 @@ export function cloneCells(cells) {
 }
 
 const inBounds = (cells, x, y) => y >= 0 && y < cells.length && x >= 0 && x < cells[0].length;
+
+/** A candy the player can move: there is one and no honey holds it. Honey also keeps it from matching or falling. */
+export const isFree = (cell) => !!cell?.candy && !cell.honey;
+
 const matchColor = (cells, x, y) => {
   const c = inBounds(cells, x, y) ? cells[y][x] : null;
-  return c?.candy && c.candy.special !== 'bomb' && c.candy.special !== 'armed' ? c.candy.color : null;
+  return isFree(c) && c.candy.special !== 'bomb' && c.candy.special !== 'armed' ? c.candy.color : null;
 };
 
 const isDark = (cell) => cell?.blocker?.kind === 'dark_spiral';
@@ -130,17 +134,18 @@ function specialForGroup(group, preferKeys) {
 }
 
 /**
- * Where a fish swims. It goes for the level objective first (swirls here), then other
- * blockers, then any candy. Cells already being hit are skipped, so several fish released
- * together pick different targets.
+ * Where a fish swims. It goes for goal pieces first (swirls, jelly not under a blocker, gum
+ * machines), then other blockers and honey, then any candy. Cells already being hit are skipped,
+ * so several fish released together pick different targets.
  */
 function pickFishTarget(cells, queued, rng) {
   const tiers = [[], [], []];
   cells.forEach((row, y) =>
     row.forEach((c, x) => {
       if (c.void || queued.has(key(x, y))) return;
-      if (c.blocker?.kind === 'swirl') tiers[0].push([x, y]);
-      else if (c.blocker) tiers[1].push([x, y]);
+      const goal = c.blocker?.kind === 'swirl' || c.blocker?.kind === 'gum_machine' || (c.jelly > 0 && !c.blocker);
+      if (goal && !c.honey) tiers[0].push([x, y]);
+      else if (c.blocker || c.honey) tiers[1].push([x, y]);
       else if (c.candy) tiers[2].push([x, y]);
     }),
   );
@@ -151,7 +156,7 @@ function pickFishTarget(cells, queued, rng) {
 function mostCommonColor(cells) {
   const counts = {};
   cells.flat().forEach((c) => {
-    if (c.candy && c.candy.special !== 'bomb') counts[c.candy.color] = (counts[c.candy.color] || 0) + 1;
+    if (isFree(c) && c.candy.special !== 'bomb') counts[c.candy.color] = (counts[c.candy.color] || 0) + 1;
   });
   return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
@@ -159,13 +164,19 @@ function mostCommonColor(cells) {
 /**
  * One cascade step: clear current matches plus any extra hits, set off specials,
  * damage blockers, and create new specials. Mutates a clone, returns the result.
+ *
+ * A hit on a cell lands on the first thing it meets: honey (loses a layer, protects what is
+ * inside), then a blocker (loses a layer; a gum machine releases one bubblegum instead), then the
+ * candy. A hit that reaches the candy, or empties the cell of its blocker, also takes one jelly
+ * layer off the cell. Every destroyed candy hits the honey next to it.
+ * `cleared` counts goal progress: { swirl, jelly, bubblegum }.
  */
 export function resolveStep(inputCells, { preferKeys = [], extraHits = [], rng = Math.random } = {}) {
   const cells = cloneCells(inputCells);
   const groups = findGroups(cells);
   const events = [];
   let score = 0;
-  let swirlLayers = 0;
+  const cleared = { swirl: 0, jelly: 0, bubblegum: 0 };
 
   const queue = [];
   const queued = new Set();
@@ -183,7 +194,8 @@ export function resolveStep(inputCells, { preferKeys = [], extraHits = [], rng =
       const [x, y] = k.split(',').map(Number);
       push(x, y);
       for (const [dx, dy] of DIRS) {
-        if (cells[y + dy]?.[x + dx]?.blocker) push(x + dx, y + dy);
+        const n = cells[y + dy]?.[x + dx];
+        if (n?.blocker || n?.honey) push(x + dx, y + dy);
       }
     }
   }
@@ -198,19 +210,44 @@ export function resolveStep(inputCells, { preferKeys = [], extraHits = [], rng =
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) push(x + dx, y + dy);
   };
 
+  const hitJelly = (cell, x, y) => {
+    if (!cell.jelly) return;
+    cell.jelly -= 1;
+    cleared.jelly += 1;
+    score += SCORE.jelly;
+    events.push({ type: 'jelly', x, y, left: cell.jelly });
+  };
+
   while (queue.length) {
     const [x, y] = queue.shift();
     const cell = cells[y][x];
-    if (cell.blocker) {
-      cell.blocker.layers -= 1;
-      if (cell.blocker.kind === 'swirl') {
-        swirlLayers += 1;
-        score += SCORE.swirlLayer;
-      } else score += SCORE.dark;
-      events.push({ type: 'layer', x, y, kind: cell.blocker.kind });
-      if (cell.blocker.layers <= 0) cell.blocker = null;
+    if (cell.honey) {
+      cell.honey -= 1;
+      score += SCORE.honey;
+      events.push({ type: 'honey', x, y, left: cell.honey });
       continue;
     }
+    if (cell.blocker) {
+      const kind = cell.blocker.kind;
+      if (kind === 'gum_machine') {
+        cleared.bubblegum += 1;
+        score += SCORE.bubblegum;
+        events.push({ type: 'gumball', x, y });
+        continue;
+      }
+      cell.blocker.layers -= 1;
+      if (kind === 'swirl') {
+        cleared.swirl += 1;
+        score += SCORE.swirlLayer;
+      } else score += SCORE.dark;
+      events.push({ type: 'layer', x, y, kind });
+      if (cell.blocker.layers <= 0) {
+        cell.blocker = null;
+        hitJelly(cell, x, y);
+      }
+      continue;
+    }
+    hitJelly(cell, x, y);
     if (!cell.candy) continue;
     const candy = cell.candy;
     if (candy.special === 'wrap') {
@@ -223,6 +260,7 @@ export function resolveStep(inputCells, { preferKeys = [], extraHits = [], rng =
     cell.candy = null;
     score += SCORE.candy;
     events.push({ type: 'pop', x, y, color: candy.color });
+    for (const [dx, dy] of DIRS) if (cells[y + dy]?.[x + dx]?.honey) push(x + dx, y + dy);
     if (candy.special === 'h' || candy.special === 'v') {
       const b = beam(cells, x, y, candy.special);
       events.push(b.event);
@@ -254,13 +292,27 @@ export function resolveStep(inputCells, { preferKeys = [], extraHits = [], rng =
 
   for (const s of creations) {
     const cell = cells[s.y][s.x];
-    if (!cell.candy && !cell.blocker && !cell.noCandy) {
+    if (!cell.candy && !cell.blocker && !cell.noCandy && !cell.honey) {
       cell.candy = { id: newId(), color: s.type === 'bomb' ? null : s.color, special: s.type };
       events.push({ type: 'create', x: s.x, y: s.y });
     }
   }
 
-  return { cells, events, score, swirlLayers, did: groups.length > 0 || extraHits.length > 0 || armed.length > 0 };
+  return { cells, events, score, cleared, did: groups.length > 0 || extraHits.length > 0 || armed.length > 0 };
+}
+
+/** Takes every gum machine off the board (once the bubblegum goal is met). */
+export function removeGumMachines(inputCells) {
+  const events = [];
+  const cells = cloneCells(inputCells);
+  cells.forEach((row, y) =>
+    row.forEach((c, x) => {
+      if (c.blocker?.kind !== 'gum_machine') return;
+      c.blocker = null;
+      events.push({ type: 'layer', x, y, kind: 'gum_machine' });
+    }),
+  );
+  return { cells, events };
 }
 
 /** Prepares a swap of two specials (or a bomb + anything). Returns cells + hits to feed resolveStep. */
@@ -292,7 +344,7 @@ export function comboHits(inputCells, a, b, rng = Math.random) {
       const convert = isStripe({ special: otherSpecial }) ? 'stripe' : otherSpecial === 'wrap' || otherSpecial === 'fish' ? otherSpecial : null;
       cells.forEach((row, j) =>
         row.forEach((c, i) => {
-          if (c.candy?.color !== color) return;
+          if (!isFree(c) || c.candy.color !== color) return;
           if (convert === 'stripe') c.candy.special = rng() < 0.5 ? 'h' : 'v';
           if (convert === 'wrap') c.candy.special = 'wrap';
           if (convert === 'fish') c.candy.special = 'fish';
@@ -348,29 +400,34 @@ export function swapCells(cells, a, b) {
   return next;
 }
 
-/** A new candy from a cannon. `striped` makes it a striped candy (random direction). */
-export function randomCandy(level, striped, rng = Math.random) {
+/** Special kinds a cannon can drop besides normal candies (the keys of level.rates and state.owed). */
+export const SPAWN_SPECIALS = ['striped', 'fish', 'wrap'];
+export const noneOwed = () => ({ striped: 0, fish: 0, wrap: 0 });
+
+/** A new candy from a cannon. `kind` is null (plain), 'striped' (random direction), 'fish' or 'wrap'. */
+export function randomCandy(level, kind, rng = Math.random) {
   const color = level.colors[Math.floor(rng() * level.colors.length)];
-  const special = striped ? (rng() < 0.5 ? 'h' : 'v') : null;
+  const special = kind === 'striped' ? (rng() < 0.5 ? 'h' : 'v') : kind || null;
   return { id: newId(), color, special };
 }
 
 /**
- * Drops candies down each column. Blockers split a column into segments; only the segment that starts at the column's spawner refills.
- * A cannon that drops only striped candies always drops them. Cannons that drop both share a quota:
- * `stripedOwed` striped candies are placed on randomly chosen new cells from those cannons, and whatever
- * could not be placed (no such cell refilled) is returned as `stripedOwed` for the next refill.
- * `events` holds a `spawn` event per cannon that dropped a striped candy, for the cannon animation.
+ * Drops candies down each column. Blockers and honey split a column into segments; only the segment that starts at
+ * the column's spawner refills.
+ * A cannon that drops no normal candies always drops one of its specials. Cannons that drop normal candies and a
+ * special kind share that kind's quota: `owed[kind]` specials are placed on randomly chosen new cells from those
+ * cannons, and whatever could not be placed (no such cell refilled) is returned in `owed` for the next refill.
+ * `events` holds a `spawn` event per cannon that dropped a special, for the cannon animation.
  */
-export function applyGravity(inputCells, level, rng = Math.random, stripedOwed = 0) {
+export function applyGravity(inputCells, level, rng = Math.random, owedIn = noneOwed()) {
   const cells = cloneCells(inputCells);
   const H = cells.length;
   let moved = false;
-  const slots = []; // new cells to fill: { x, y, drop, spawner }
+  const slots = []; // new cells to fill: { x, y, drop, spawner, kind }
   for (let x = 0; x < level.W; x++) {
     let y = 0;
     while (y < H) {
-      const open = (j) => j < H && !cells[j][x].void && !cells[j][x].blocker && !cells[j][x].noCandy;
+      const open = (j) => j < H && !cells[j][x].void && !cells[j][x].blocker && !cells[j][x].noCandy && !cells[j][x].honey;
       if (!open(y)) { y++; continue; }
       const s = y;
       while (open(y + 1)) y++;
@@ -390,24 +447,33 @@ export function applyGravity(inputCells, level, rng = Math.random, stripedOwed =
       y = e + 1;
     }
   }
-  // Pick which mixed-cannon cells get the owed striped candies (partial Fisher–Yates, seeded).
-  const mixed = slots.filter((t) => t.spawner.normal && t.spawner.striped);
-  const placed = Math.min(stripedOwed, mixed.length);
-  for (let i = 0; i < placed; i++) {
-    const r = i + Math.floor(rng() * (mixed.length - i));
-    [mixed[i], mixed[r]] = [mixed[r], mixed[i]];
-    mixed[i].striped = true;
+  // For each special kind, pick which mixed-cannon cells get the owed specials (partial Fisher–Yates, seeded).
+  // A kind with nothing owed draws no random numbers, so levels without it replay as before.
+  const owed = { ...noneOwed(), ...owedIn };
+  for (const kind of SPAWN_SPECIALS) {
+    const mixed = slots.filter((t) => !t.kind && t.spawner.normal && t.spawner[kind]);
+    const placed = Math.min(owed[kind], mixed.length);
+    for (let i = 0; i < placed; i++) {
+      const r = i + Math.floor(rng() * (mixed.length - i));
+      [mixed[i], mixed[r]] = [mixed[r], mixed[i]];
+      mixed[i].kind = kind;
+    }
+    owed[kind] -= placed;
   }
-  const events = []; // one { type: 'spawn' } per cannon that fired a striped candy (for the UI only)
+  const events = []; // one { type: 'spawn' } per cannon that fired a special (for the UI only)
   for (const t of slots) {
-    const striped = t.striped || (t.spawner.striped && !t.spawner.normal);
-    const candy = randomCandy(level, striped, rng);
+    let kind = t.kind;
+    if (!kind && !t.spawner.normal) {
+      const own = SPAWN_SPECIALS.filter((k) => t.spawner[k]);
+      kind = own.length === 1 ? own[0] : own[Math.floor(rng() * own.length)];
+    }
+    const candy = randomCandy(level, kind, rng);
     cells[t.y][t.x].candy = { ...candy, drop: t.drop };
-    if (striped && !events.some((e) => e.x === t.x)) {
+    if (kind && !events.some((e) => e.x === t.x)) {
       events.push({ type: 'spawn', x: t.x, y: t.spawner.y, color: candy.color, special: candy.special });
     }
   }
-  return { cells, moved, stripedOwed: stripedOwed - placed, events };
+  return { cells, moved, owed, events };
 }
 
 /**
@@ -453,14 +519,14 @@ export function hasMove(cells) {
   const H = cells.length;
   const W = cells[0].length;
   // Any special candy can be tapped to fire it, so its presence alone is a move.
-  if (cells.some((row) => row.some((c) => c.candy?.special))) return true;
+  if (cells.some((row) => row.some((c) => isFree(c) && c.candy.special))) return true;
   const makesMatch = swapMatcher(cells);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
-      if (!cells[y][x].candy) continue;
+      if (!isFree(cells[y][x])) continue;
       for (const [dx, dy] of [[1, 0], [0, 1]]) {
         const b = { x: x + dx, y: y + dy };
-        if (!inBounds(cells, b.x, b.y) || !cells[b.y][b.x].candy) continue;
+        if (!inBounds(cells, b.x, b.y) || !isFree(cells[b.y][b.x])) continue;
         const a = { x, y };
         if (isComboSwap(cells, a, b)) return true;
         if (makesMatch(a, b)) return true;
@@ -470,15 +536,28 @@ export function hasMove(cells) {
   return false;
 }
 
-/** Gives every starting candy a random colour, with no ready-made matches and at least one move. */
+/**
+ * Gives every `C` candy a random colour, with no ready-made matches and at least one move. Candies the level
+ * fixes (a colour letter in the grid) keep their colour and special; a board that is all fixed is used as is.
+ */
 export function randomizeBoard(inputCells, colors, rng = Math.random) {
+  const fresh = (c) => ({ id: newId(), color: c.color, special: c.special ?? null });
+  if (!inputCells.some((row) => row.some((c) => c.candy && !c.candy.fixed))) {
+    const cells = cloneCells(inputCells);
+    cells.forEach((row) => row.forEach((c) => c.candy && (c.candy = fresh(c.candy))));
+    return cells;
+  }
   let cells = inputCells;
   for (let attempt = 0; attempt < 200; attempt++) {
     cells = cloneCells(inputCells);
-    const col = (x, y) => cells[y]?.[x]?.candy?.color;
+    const col = (x, y) => matchColor(cells, x, y);
     cells.forEach((row, y) =>
       row.forEach((c, x) => {
         if (!c.candy) return;
+        if (c.candy.fixed) {
+          c.candy = fresh(c.candy);
+          return;
+        }
         const ok = colors.filter(
           (k) =>
             !(col(x - 1, y) === k && col(x - 2, y) === k) &&
@@ -499,8 +578,9 @@ export function shuffle(inputCells, rng = Math.random) {
     const cells = cloneCells(inputCells);
     const spots = [];
     const candies = [];
+    // Candies held in honey stay where they are.
     cells.forEach((row, y) => row.forEach((c, x) => {
-      if (c.candy) { spots.push([x, y]); candies.push(c.candy); }
+      if (isFree(c)) { spots.push([x, y]); candies.push(c.candy); }
     }));
     for (let i = candies.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));

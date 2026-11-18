@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "id": 151,
+  "moves": 25,
+  "colors": ["blue", "orange", "green", "yellow"],
+  "objectives": [
+    { "type": "collect", "item": "bubblegum", "count": 20 },
+    { "type": "clear_jelly", "count": 21 },
+    { "type": "clear_blocker", "blocker": "swirl", "count": 33 }
+  ],
+
+  "board": {
+    "grid": [
+      ["X",  "X", "X",     "X",     "X",     "X",     "X",     "X",     "X",     "X", "X"],
+      ["S2", "X", "C+J1",  "C",     "C",     "C",     "C",     "C",     "C+J1",  "X", "S2"],
+      ["S2", "X", "C+J1",  "C",     "C",     "C",     "C",     "C",     "C+J1",  "X", "S2"],
+      ["S3", "X", "C+J1",  "C",     "C+J1",  "C+J1",  "C+J1",  "C",     "C+J1",  "X", "S3"],
+      ["S3", "X", "C+J1",  "C+H1",  "C",     "C+H2",  "C",     "C+H1",  "C+J1",  "X", "S3"],
+      ["M",  "X", "C+J1",  "D+H1",  "D+H2",  "C+J1",  "D+H2",  "D+H1",  "C+J1",  "X", "M"],
+      ["M",  "X", "S1+J1", "S2+J1", "S1+J1", "S2+J1", "S1+J1", "S2+J1", "S1+J1", "X", "M"],
+      ["M",  "X", "M",     "S1",    "M",     "S1",    "M",     "S1",    "M",     "X", "M"],
+      ["X",  "X", "X",     "X",     "X",     "X",     "X",     "X",     "X",     "X", "X"]
+    ]
+  },
+
+  "spawners": {
+    "normal": ["C2", "D2", "E2", "F2", "G2", "H2", "J2"],
+    "striped": ["D2", "H2"],
+    "striped_rate": { "count": 1, "every": 2 }
+  },
+
+  "source": {
+    "theme": "honey hive over a gum-machine floor",
+    "transcribed_from": null,
+    "notes": "Original layout made to exercise honey (over candies and over dark spirals), gum machines and a three-part goal. The side strips have no cannons; only horizontal stripes reach them."
+  }
+}

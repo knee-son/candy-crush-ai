@@ -19,7 +19,7 @@ function sampledClone(state, seed) {
 const drawSeed = (rng) => Math.floor(rng() * 2 ** 32);
 
 /**
- * Tries every legal move once on a sampled future and keeps the best (swirl layers first, then
+ * Tries every legal move once on a sampled future and keeps the best (goal progress first, then
  * score). All moves in a turn share one sampled seed, so they are compared on the same refills.
  */
 function greedy(state, acts, rng) {
@@ -38,13 +38,13 @@ function greedy(state, acts, rng) {
 }
 
 const actKey = (a) => (a.type === 'tap' ? `t${a.x},${a.y}` : `s${a.a.x},${a.a.y},${a.b.x},${a.b.y}`);
-const SCORE_W = 1e-5; // score as a tie-break: ~6k points per move is worth far less than one swirl layer
+const SCORE_W = 1e-5; // score as a tie-break: ~6k points per move is worth far less than one goal unit
 
 /**
  * Open-loop MCTS. Tree nodes are move sequences, not board states: each iteration copies the
  * current state, gives it a freshly seeded rng (a sampled refill future, never the game's real
  * one), walks the tree by UCB1 over the moves legal in that sample, adds one node, then plays
- * random moves up to `horizon` moves in total. Value = swirl layers cleared (+ win bonus) plus a
+ * random moves up to `horizon` moves in total. Value = goal units cleared (+ win bonus) plus a
  * small score term. Plays the root move with the most visits.
  */
 export function makeMcts({ iterations = 600, horizon = 3, c = 0.7 } = {}) {
@@ -121,7 +121,7 @@ export const POLICIES = {
   },
   greedy: {
     label: 'Greedy, 1-step',
-    blurb: 'Plays each legal move once on a copy of the game and keeps the one that clears the most swirl layers, then score. One sampled refill per turn; never sees the real refills.',
+    blurb: 'Plays each legal move once on a copy of the game and keeps the one that makes the most goal progress (swirl layers, jelly, bubblegum), then score. One sampled refill per turn; never sees the real refills.',
     act: greedy,
   },
   mcts: {

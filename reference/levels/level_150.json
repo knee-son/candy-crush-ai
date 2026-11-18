@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "id": 150,
+  "moves": 20,
+  "colors": ["blue", "purple", "yellow", "red"],
+  "objectives": [
+    { "type": "clear_jelly", "count": 80 },
+    { "type": "clear_blocker", "blocker": "swirl", "count": 45 }
+  ],
+
+  "board": {
+    "grid": [
+      ["X", "X", "X", "X", "X", "X", "X", "X", "X"],
+      ["S2+J1", "S1+J1", "C+J1", "C+J1", "C+J1", "C+J1", "C+J1", "S1+J1", "S2+J1"],
+      ["S1+J1", "C+J2",  "C+J2", "C+J2", "C+J2", "C+J2", "C+J2", "C+J2",  "S1+J1"],
+      ["C+J1",  "C+J2",  "C",    "C",    "C",    "C",    "C",    "C+J2",  "C+J1"],
+      ["C+J1",  "C+J2",  "C",    "S3",   "S3",   "S3",   "C",    "C+J2",  "C+J1"],
+      ["C+J1",  "C+J2",  "C",    "S3",   "S5",   "S3",   "C",    "C+J2",  "C+J1"],
+      ["C+J1",  "C+J2",  "C",    "S3",   "S3",   "S3",   "C",    "C+J2",  "C+J1"],
+      ["C+J1",  "C+J2",  "C",    "C",    "C",    "C",    "C",    "C+J2",  "C+J1"],
+      ["S1+J1", "C+J2",  "C+J2", "C+J2", "C+J2", "C+J2", "C+J2", "C+J2",  "S1+J1"],
+      ["S2+J1", "S1+J1", "C+J1", "C+J1", "C+J1", "C+J1", "C+J1", "S1+J1", "S2+J1"],
+      ["X", "X", "X", "X", "X", "X", "X", "X", "X"]
+    ]
+  },
+
+  "spawners": {
+    "normal": ["A2", "B2", "C2", "D2", "E2", "F2", "G2", "H2", "J2"],
+    "striped": ["C2", "G2"],
+    "wrapped": ["D2", "F2"],
+    "striped_rate": { "count": 1, "every": 3 },
+    "wrapped_rate": { "count": 1, "every": 4 }
+  },
+
+  "source": {
+    "theme": "jelly ring around a meringue core",
+    "transcribed_from": null,
+    "notes": "Original layout made to exercise two-layer jelly under candies and swirls, and cannons that drop wrapped candies. The corner cannons sit on swirls and start dropping once those clear."
+  }
+}

@@ -2,6 +2,8 @@
 
 Everything for the new artwork lives in this folder: these prompts, and the generated images saved next to this file under the names in the **File name** column. The images replace the hand-drawn SVG art in `src/components/Pieces.jsx` and the CSS gradients in `src/App.css`.
 
+**SVG placeholders.** Some pieces have no generated PNG yet. They have a simple hand-made SVG instead, saved here under the same name with `.svg` (`candy-yellow.svg` for `candy-yellow.png`). The game imports these SVGs directly; the gallery shows them with a *placeholder* badge. Once the PNG is made, copy a 160 px version into `src/assets/` and switch the import in `Pieces.jsx`. Current placeholders: yellow and red candies and their match pops, jelly (1 and 2 layers), honey (1–3 layers), the gum machine and bubblegum.
+
 Each asset keeps the game's current shape language (each colour has its own silhouette, so the board stays readable for colour-blind players) and the colours in `src/components/palette.js`.
 
 ## Automated generation
@@ -11,7 +13,7 @@ Each asset keeps the game's current shape language (each colour has its own silh
 1. Put your key in `.env.local` in the repo root (gitignored): `OPENAI_API_KEY=sk-...`. This is an OpenAI API key, billed per image, not a ChatGPT subscription.
 2. `node tools/gen-assets.js --dry-run` prints every job with its full prompt and reference images. It does not call the API.
 3. `node tools/gen-assets.js` makes 4 candidates, `candy-blue.cand-1.png` to `-4.png`. Open `gallery.html`, rename the best one to `candy-blue.png`, and delete the rest.
-4. Run it again and it makes the other 46. Each job runs once its reference images exist (see the dry run): specials use their base candy, swirls 2–5 use swirl 1, and everything else uses `candy-blue.png` as a style reference.
+4. Run it again and it makes the rest. Each job runs once its reference images exist (see the dry run): specials use their base candy, swirls 2–5 use swirl 1, and everything else uses `candy-blue.png` as a style reference.
 5. Review `gallery.html`. It shows every asset at full size and at 64 and 48 px, with switches for greyscale and a light backdrop. Delete any file you don't like and run again; only missing files are remade. `--only <text>` limits the run to matching file names, and `--force` remakes files that already exist.
 
 Other options: `--model` (default `gpt-image-1.5`; it must support transparent backgrounds), `--quality low|medium|high`, `--candidates <n>`, `--concurrency <n>`. `generated.json` records the prompt, references and model used for each file. The API cannot make 1920×1080, so the backgrounds come out at 1536×1024 and 1024×1536. Scale them with CSS `background-size: cover`.
@@ -43,10 +45,12 @@ Keep the colour hex values close; they are the highlight / body / edge stops use
 | Orange candy | `candy-orange.png` | A tall egg-shaped oval hard candy, standing upright, tangerine orange body (#ff9418), warm yellow highlight (#ffe08a), burnt orange edges (#c4500a), juicy translucent look. |
 | Green candy | `candy-green.png` | A soft rounded-square jelly cube candy, slightly wider than tall, with generously rounded corners, lime green body (#2ec43c), pale mint highlight (#b9ff9a), forest green edges (#13761f), gummy translucent material. |
 | Purple candy | `candy-purple.png` | A hexagon-shaped faceted gem candy with softened corners, pointing up, grape purple body (#b13cf0), pink-lilac highlight (#f3b6ff), dark plum edges (#5e1795), cut-jewel facets with a sugary gloss. |
+| Yellow candy | `candy-yellow.png` | A plump teardrop-shaped hard candy, point at the top, round at the bottom, lemon yellow body (#ffd21a), pale butter highlight (#fff3a0), deep amber edges (#c48a00), clear glossy sugar like a lemon drop. |
+| Red candy | `candy-red.png` | A chunky kidney-shaped jelly bean lying on a diagonal, cherry red body (#ef2b2b), soft coral highlight (#ffb3a8), dark ruby edges (#9c0f14), smooth glossy candy shell. |
 
 ## Special candies
 
-Make each `<color>` row once per colour (blue, orange, green, purple): swap in the colour words, shape and hex values from the candy table, and use the matching base candy as the reference image.
+Make each `<color>` row once per colour (blue, orange, green, purple, yellow, red): swap in the colour words, shape and hex values from the candy table, and use the matching base candy as the reference image.
 
 | Asset | File name | Prompt |
 | --- | --- | --- |
@@ -68,7 +72,21 @@ Make `swirl-1.png` first, then make 2–5 with image-to-image from it at low str
 | Swirl, 3 layers | `swirl-3.png` | Same meringue pinwheel tile, all four petals strawberry pink (#f47592), thicker and taller frosting. Also used as the goal icon in the HUD. |
 | Swirl, 4 layers | `swirl-4.png` | Same tile, top-right and bottom-left petals deep cherry red (#c4153d) and glossy like syrup, the other two strawberry pink, tall thick frosting. |
 | Swirl, 5 layers | `swirl-5.png` | Same tile, all four petals deep cherry red (#c4153d) with dark crimson edges (#86092a), thickest tallest frosting, looks heavy and tough. |
+| Gum machine | `gum-machine.png` | A small square tile-sized gumball machine seen from the front, clear glass globe packed with round pink, lilac and white bubblegum balls, teal metal base (#33c3c7 to #1d7f8c) with a gold coin dial in the middle, cheerful and toy-like. |
 | Dark spiral | `dark-spiral.png` | A square tile of dark liquorice with rounded corners, seen from above, nearly black (#17161d) with three concentric rounded-square grooves in charcoal grey (#4a4858), a small glossy white sugar bead in the centre, matte rubbery surface with a faint sheen, solid and heavy, reads as a wall. |
+
+## Jelly, honey and bubblegum
+
+Jelly sits under a cell's contents and honey over them, so both must stay see-through: the candy or blocker in the cell has to read clearly through them at 48 px.
+
+| Asset | File name | Prompt |
+| --- | --- | --- |
+| Jelly, 1 layer | `jelly-1.png` | A flat square tile of clear pale-blue jelly with rounded corners, seen from above, very thin and translucent (#d9f0ff to #8fc4ff), a soft glossy highlight along the top-left edge, slightly wobbly surface, mostly see-through. |
+| Jelly, 2 layers | `jelly-2.png` | Same jelly tile, thicker and deeper violet (#b6a8ff to #6a52e0), a second inner rim visible, still translucent. |
+| Honey, 1 layer | `honey-1.png` | A square tile of thin golden honey with rounded corners seen from above, translucent amber (#ffd76a to #f0a020), glossy, short drips hanging from the bottom edge, mostly see-through. |
+| Honey, 2 layers | `honey-2.png` | Same honey tile, thicker and darker amber (#e08a10), one visible ripple across the middle, less see-through. |
+| Honey, 3 layers | `honey-3.png` | Same honey tile, thickest and darkest amber (#c46e00), two ripples, long drips, looks sticky and heavy. |
+| Bubblegum | `bubblegum.png` | Three glossy round bubblegum balls in a small pile, two bubblegum pink (#ffb3d9 to #e0559e) and one lilac (#dcc8ff to #9a6be6), soft highlights. Used as the goal icon and the piece that pops out of a gum machine. |
 
 ## Board and scene
 
@@ -102,15 +120,17 @@ Make `swirl-1.png` first, then make 2–5 with image-to-image from it at low str
 
 ## Checklist
 
-47 files. Tick each one once it is saved here under that name and looks right at 48–64 px.
+68 files. Tick each one once it is saved here under that name and looks right at 48–64 px. A file with only an SVG placeholder stays unticked.
 
-**Candies (4)**
+**Candies (6)**
 - [x] `candy-blue.png` (make this first; it is the style reference)
 - [x] `candy-orange.png`
 - [x] `candy-green.png`
 - [x] `candy-purple.png`
+- [ ] `candy-yellow.png` (SVG placeholder)
+- [ ] `candy-red.png` (SVG placeholder)
 
-**Specials (21)**
+**Specials (31)**
 - [ ] `candy-blue-h.png`
 - [ ] `candy-blue-v.png`
 - [ ] `candy-blue-wrap.png`
@@ -131,15 +151,34 @@ Make `swirl-1.png` first, then make 2–5 with image-to-image from it at low str
 - [ ] `candy-purple-wrap.png`
 - [ ] `candy-purple-armed.png`
 - [ ] `candy-purple-fish.png`
+- [ ] `candy-yellow-h.png`
+- [ ] `candy-yellow-v.png`
+- [ ] `candy-yellow-wrap.png`
+- [ ] `candy-yellow-armed.png`
+- [ ] `candy-yellow-fish.png`
+- [ ] `candy-red-h.png`
+- [ ] `candy-red-v.png`
+- [ ] `candy-red-wrap.png`
+- [ ] `candy-red-armed.png`
+- [ ] `candy-red-fish.png`
 - [ ] `candy-orb.png`
 
-**Blockers (6)**
+**Blockers (7)**
 - [x] `swirl-1.png`
 - [x] `swirl-2.png`
 - [x] `swirl-3.png`
 - [x] `swirl-4.png`
 - [x] `swirl-5.png`
+- [ ] `gum-machine.png` (SVG placeholder)
 - [ ] `dark-spiral.png`
+
+**Jelly, honey and bubblegum (6)**
+- [ ] `jelly-1.png` (SVG placeholder)
+- [ ] `jelly-2.png` (SVG placeholder)
+- [ ] `honey-1.png` (SVG placeholder)
+- [ ] `honey-2.png` (SVG placeholder)
+- [ ] `honey-3.png` (SVG placeholder)
+- [ ] `bubblegum.png` (SVG placeholder)
 
 **Board and scene (6)**
 - [ ] `bg-landscape.jpg`
@@ -149,11 +188,13 @@ Make `swirl-1.png` first, then make 2–5 with image-to-image from it at low str
 - [ ] `tile-b.png`
 - [x] `cannon.png`
 
-**Effects (7)**
+**Effects (9)**
 - [x] `fx-pop-blue.png`
 - [x] `fx-pop-orange.png`
 - [x] `fx-pop-green.png`
 - [x] `fx-pop-purple.png`
+- [ ] `fx-pop-yellow.png` (SVG placeholder)
+- [ ] `fx-pop-red.png` (SVG placeholder)
 - [ ] `fx-beam.png`
 - [ ] `fx-blast.png`
 - [ ] `fx-swirl.png`

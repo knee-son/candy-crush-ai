@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Gum machine: a glass globe of bubblegum on a teal base with a coin dial. Each hit releases one bubblegum. -->
+  <rect x="18" y="4" width="64" height="8" rx="4" fill="#2aa6b0"/>
+  <path d="M14 14 H86 V66 H14 Z" fill="#eaf8ff" fill-opacity="0.55" stroke="#9fdfee" stroke-width="3"/>
+  <g stroke="#fff" stroke-width="1.5">
+    <circle cx="28" cy="56" r="9" fill="#ff8fc8"/><circle cx="46" cy="58" r="9" fill="#c9a8ff"/><circle cx="64" cy="56" r="9" fill="#ffd1e6"/>
+    <circle cx="74" cy="42" r="8" fill="#ff8fc8"/><circle cx="37" cy="41" r="8.5" fill="#ffd1e6"/><circle cx="56" cy="40" r="8.5" fill="#ff8fc8"/>
+    <circle cx="24" cy="38" r="7" fill="#c9a8ff"/><circle cx="46" cy="26" r="7.5" fill="#c9a8ff"/><circle cx="64" cy="25" r="7" fill="#ffd1e6"/>
+  </g>
+  <path d="M20 20 V44" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+  <path d="M10 66 H90 V90 Q90 96 84 96 H16 Q10 96 10 90 Z" fill="#33c3c7" stroke="#1d7f8c" stroke-width="3"/>
+  <circle cx="50" cy="81" r="10" fill="#ffe08a" stroke="#b87a00" stroke-width="3"/>
+  <rect x="44" y="79" width="12" height="4" rx="2" fill="#6b4200"/>
+</svg>

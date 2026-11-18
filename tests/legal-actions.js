@@ -1,7 +1,7 @@
 // Parity test: swapMatcher (the fast, local check legalActions and hasMove use) must agree with the
 // full check findGroups(swapCells(...)) on every adjacent pair. Usage: node tests/legal-actions.js [seeds]
 import { loadLevel } from '../sim/levels.js';
-import { findGroups, swapCells, swapMatcher } from '../src/game/engine.js';
+import { findGroups, isFree, swapCells, swapMatcher } from '../src/game/engine.js';
 import { legalActions, reset, step } from '../src/game/sim.js';
 import { makeRng, pick } from '../src/game/rng.js';
 
@@ -16,11 +16,11 @@ function check(cells, where) {
   if (findGroups(cells).length) withMatches++;
   cells.forEach((row, y) =>
     row.forEach((c, x) => {
-      if (!c.candy) return;
+      if (!isFree(c)) return;
       for (const [dx, dy] of [[1, 0], [0, 1]]) {
         const a = { x, y };
         const b = { x: x + dx, y: y + dy };
-        if (!cells[b.y]?.[b.x]?.candy) continue;
+        if (!isFree(cells[b.y]?.[b.x])) continue;
         const want = findGroups(swapCells(cells, a, b)).length > 0;
         if (fast(a, b) !== want) throw new Error(`${where}: swap ${x},${y}-${b.x},${b.y} fast=${!want} full=${want}`);
         pairs++;
@@ -38,7 +38,7 @@ for (let seed = 1; seed <= seeds; seed++) {
   let state = reset(level, seed);
   const bot = makeRng(seed ^ 0x9e3779b9);
   while (state.status === 'playing') {
-    check(state.cells, `seed ${seed} turn ${20 - state.moves}`);
+    check(state.cells, `seed ${seed} turn ${level.moves - state.moves}`);
     const acts = legalActions(state);
     if (!acts.length) break;
     state = step(state, pick(bot, acts)).state;

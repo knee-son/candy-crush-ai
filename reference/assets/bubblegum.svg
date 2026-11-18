@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Bubblegum: three gum balls, the goal icon and the piece that pops out of a gum machine. -->
+  <defs>
+    <radialGradient id="g1" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset="0.35" stop-color="#ffb3d9"/><stop offset="1" stop-color="#e0559e"/></radialGradient>
+    <radialGradient id="g2" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset="0.35" stop-color="#dcc8ff"/><stop offset="1" stop-color="#9a6be6"/></radialGradient>
+  </defs>
+  <circle cx="34" cy="64" r="24" fill="url(#g2)"/>
+  <circle cx="66" cy="64" r="24" fill="url(#g1)"/>
+  <circle cx="50" cy="36" r="24" fill="url(#g1)"/>
+</svg>

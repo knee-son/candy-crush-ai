@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Jelly, 1 layer: a translucent sheet under the cell's contents. -->
+  <defs>
+    <linearGradient id="j" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9f0ff"/>
+      <stop offset="1" stop-color="#8fc4ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="94" height="94" rx="14" fill="url(#j)" fill-opacity="0.55" stroke="#bfe2ff" stroke-width="3"/>
+  <path d="M14 22 Q14 12 26 12 L46 12" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+  
+</svg>

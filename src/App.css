@@ -83,6 +83,13 @@
   padding: 8px 14px; border-radius: 14px;
   font-size: 26px; font-weight: 800;
 }
+.hud-goal.multi { gap: 10px; padding: 6px 10px; font-size: 20px; }
+.goal-chip { display: inline-flex; align-items: center; gap: 4px; }
+.goal-chip.done { color: #2e9b3a; }
+.goal-icon svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.side-goal + .side-goal { margin-top: 4px; }
+.side-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; line-height: 1.45; color: #f1cdd8; }
+.side-rules b { color: #fff; margin-right: 4px; }
 .score { font-size: 20px; font-weight: 800; }
 .star-bar {
   position: relative; width: 100%; height: 10px; margin-top: 8px;
@@ -206,9 +213,21 @@
 @keyframes pop { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 .chip {
   border-radius: 30%;
-  border: 3px solid #ffd3e2;
+  border: 3px solid var(--chip-color, #ffd3e2);
   animation: pop 0.45s ease-out forwards;
 }
+/* A bubblegum hops out of its machine and floats up toward the goal counter. */
+.gumball-fx { z-index: 6; animation: gumball 0.55s cubic-bezier(0.3, 0.6, 0.4, 1) forwards; }
+@keyframes gumball {
+  0% { transform: scale(0.4); opacity: 1; }
+  35% { transform: translateY(-30%) scale(0.9); opacity: 1; }
+  100% { transform: translateY(-160%) scale(0.6); opacity: 0; }
+}
+
+/* ---------- Jelly, honey ---------- */
+.jelly { position: absolute; padding: 1px; pointer-events: none; animation: blocker-hit 0.25s ease-out; }
+.jelly svg { width: 100%; height: 100%; display: block; }
+.honey { pointer-events: none; z-index: 2; padding: 1px; }
 .beam-h, .beam-v { animation: beam 0.45s ease-out forwards; }
 .beam-h { background: linear-gradient(180deg, transparent 25%, #fff 50%, transparent 75%); }
 .beam-v { background: linear-gradient(90deg, transparent 25%, #fff 50%, transparent 75%); }

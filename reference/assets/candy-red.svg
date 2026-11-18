@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Red candy: a jelly bean lying on the diagonal. Placeholder until candy-red.png is made. -->
+  <defs>
+    <linearGradient id="rb" x1="0.2" y1="0.1" x2="0.8" y2="0.9">
+      <stop offset="0" stop-color="#ffb3a8"/>
+      <stop offset="0.45" stop-color="#ef2b2b"/>
+      <stop offset="1" stop-color="#9c0f14"/>
+    </linearGradient>
+  </defs>
+  <path d="M22 30 C30 14 52 14 62 24 C70 32 74 40 82 48 C94 60 88 84 70 86 C54 88 46 78 36 70 C24 60 12 48 22 30 Z" fill="url(#rb)" stroke="#7d0a10" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M28 32 C34 24 46 22 54 28" fill="none" stroke="#ffe3de" stroke-width="7" stroke-linecap="round" opacity="0.8"/>
+  <ellipse cx="74" cy="72" rx="5" ry="3" fill="#ffe3de" opacity="0.45" transform="rotate(40 74 72)"/>
+</svg>

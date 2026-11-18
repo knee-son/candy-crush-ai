@@ -2,6 +2,9 @@
 // specials draw their extras (stripes, wrapper) over the image with SVG. Fish and the dark spiral are SVG.
 // Match pops and the cannon are PNGs too (160 px copies in src/assets/fx), and so are the five
 // meringue swirl layers (alpha-trimmed 160 px copies in src/assets/blockers).
+// Art that has no generated PNG yet (yellow and red candies and pops, jelly, honey, the gum machine,
+// bubblegum) uses the simple SVG placeholders in reference/assets/*.svg; swap the import for a PNG
+// copy once one is made.
 // The images are inlined as data URIs and defined once in <SvgDefs>, so each candy is a <use> and
 // sim/capture.js still writes a self-contained page.
 import { PALETTE } from './palette.js';
@@ -9,20 +12,33 @@ import blue from '../assets/candies/candy-blue.png?inline';
 import orange from '../assets/candies/candy-orange.png?inline';
 import green from '../assets/candies/candy-green.png?inline';
 import purple from '../assets/candies/candy-purple.png?inline';
+import yellow from '../../reference/assets/candy-yellow.svg?inline';
+import red from '../../reference/assets/candy-red.svg?inline';
 import popBlue from '../assets/fx/fx-pop-blue.png?inline';
 import popOrange from '../assets/fx/fx-pop-orange.png?inline';
 import popGreen from '../assets/fx/fx-pop-green.png?inline';
 import popPurple from '../assets/fx/fx-pop-purple.png?inline';
+import popYellow from '../../reference/assets/fx-pop-yellow.svg?inline';
+import popRed from '../../reference/assets/fx-pop-red.svg?inline';
 import cannon from '../assets/fx/cannon.png?inline';
 import swirl1 from '../assets/blockers/swirl-1.png?inline';
 import swirl2 from '../assets/blockers/swirl-2.png?inline';
 import swirl3 from '../assets/blockers/swirl-3.png?inline';
 import swirl4 from '../assets/blockers/swirl-4.png?inline';
 import swirl5 from '../assets/blockers/swirl-5.png?inline';
+import jelly1 from '../../reference/assets/jelly-1.svg?inline';
+import jelly2 from '../../reference/assets/jelly-2.svg?inline';
+import honey1 from '../../reference/assets/honey-1.svg?inline';
+import honey2 from '../../reference/assets/honey-2.svg?inline';
+import honey3 from '../../reference/assets/honey-3.svg?inline';
+import gumMachine from '../../reference/assets/gum-machine.svg?inline';
+import bubblegum from '../../reference/assets/bubblegum.svg?inline';
 
-const IMAGES = { blue, orange, green, purple };
-const POPS = { blue: popBlue, orange: popOrange, green: popGreen, purple: popPurple };
+const IMAGES = { blue, orange, green, purple, yellow, red };
+const POPS = { blue: popBlue, orange: popOrange, green: popGreen, purple: popPurple, yellow: popYellow, red: popRed };
 const SWIRLS = [swirl1, swirl2, swirl3, swirl4, swirl5]; // index = layers - 1
+const JELLY = [jelly1, jelly2];
+const HONEY = [honey1, honey2, honey3];
 
 export function SvgDefs() {
   return (
@@ -46,6 +62,14 @@ export function SvgDefs() {
         {SWIRLS.map((src, i) => (
           <image key={i} id={`swirl-${i + 1}`} href={src} x="5" y="5" width="90" height="90" />
         ))}
+        {JELLY.map((src, i) => (
+          <image key={i} id={`jelly-${i + 1}`} href={src} width="100" height="100" />
+        ))}
+        {HONEY.map((src, i) => (
+          <image key={i} id={`honey-${i + 1}`} href={src} width="100" height="100" />
+        ))}
+        <image id="img-gum-machine" href={gumMachine} width="100" height="100" />
+        <image id="img-bubblegum" href={bubblegum} width="100" height="100" />
         {/* The candy's own alpha, so stripes stay inside its silhouette. */}
         {Object.keys(IMAGES).map((name) => (
           <mask key={name} id={`m-${name}`} style={{ maskType: 'alpha' }}>
@@ -111,11 +135,68 @@ export function PopArt({ color }) {
   );
 }
 
-/** The candy cannon above a spawner column, its mouth at the bottom of its box. */
-export function CannonArt() {
+/**
+ * The candy cannon above a spawner column, its mouth at the bottom of its box. `drops` lists the
+ * special kinds it fires ('striped', 'fish', 'wrap'); each gets a small badge on the barrel.
+ */
+export function CannonArt({ drops = [] }) {
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet">
       <use href="#img-cannon" />
+      {drops.map((kind, i) => (
+        <g key={kind} transform={`translate(${50 + (i - (drops.length - 1) / 2) * 30} 40)`}>
+          <circle r="15" fill="#fff" stroke="#1d7f8c" strokeWidth="3" />
+          <CannonBadge kind={kind} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** Tiny icon of what a cannon drops, drawn around (0, 0) inside a 30 px badge. */
+function CannonBadge({ kind }) {
+  if (kind === 'fish') {
+    return (
+      <g fill="#e0559e">
+        <ellipse cx="-2" cy="0" rx="7" ry="5" />
+        <path d="M4 0 L10 -5 L10 5 Z" />
+        <circle cx="-5" cy="-1" r="1.4" fill="#fff" />
+      </g>
+    );
+  }
+  if (kind === 'wrap') {
+    return <rect x="-8" y="-8" width="16" height="16" rx="4" fill="#b13cf0" stroke="#f3b6ff" strokeWidth="2" strokeDasharray="4 2" />;
+  }
+  return (
+    <g>
+      <circle r="9" fill="#e0559e" />
+      <path d="M-4 -8 V8 M2 -9 V9" stroke="#fff" strokeWidth="2.6" />
+    </g>
+  );
+}
+
+/** Jelly under a cell: 1 = light blue sheet, 2 = deeper violet. */
+export function JellyArt({ layers }) {
+  return (
+    <svg viewBox="0 0 100 100">
+      <use href={`#jelly-${Math.max(1, Math.min(layers, JELLY.length))}`} />
+    </svg>
+  );
+}
+
+/** Honey over a cell: darker and thicker with more layers. */
+export function HoneyArt({ layers }) {
+  return (
+    <svg viewBox="0 0 100 100">
+      <use href={`#honey-${Math.max(1, Math.min(layers, HONEY.length))}`} />
+    </svg>
+  );
+}
+
+export function BubblegumArt() {
+  return (
+    <svg viewBox="0 0 100 100">
+      <use href="#img-bubblegum" />
     </svg>
   );
 }
@@ -137,6 +218,15 @@ export function Blocker({ blocker }) {
       </div>
     );
   }
+  if (blocker.kind === 'gum_machine') {
+    return (
+      <div className="blocker" title="Gum machine: each hit releases a bubblegum">
+        <svg viewBox="0 0 100 100">
+          <use href="#img-gum-machine" />
+        </svg>
+      </div>
+    );
+  }
   return (
     <div className="blocker">
       <svg viewBox="0 0 100 100">
@@ -151,9 +241,14 @@ export function Blocker({ blocker }) {
 }
 
 export function SwirlIcon({ size = 28 }) {
+  return <GoalIcon kind="swirl" size={size} />;
+}
+
+/** Icon for an objective kind: 'swirl', 'jelly' or 'bubblegum'. */
+export function GoalIcon({ kind, size = 28 }) {
   return (
-    <span style={{ width: size, height: size, display: 'inline-block' }} aria-hidden="true">
-      <SwirlArt layers={3} />
+    <span className="goal-icon" style={{ width: size, height: size, display: 'inline-block', flex: 'none' }} aria-hidden="true">
+      {kind === 'jelly' ? <JellyArt layers={2} /> : kind === 'bubblegum' ? <BubblegumArt /> : <SwirlArt layers={3} />}
     </span>
   );
 }
