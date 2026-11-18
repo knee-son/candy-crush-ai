@@ -1,7 +1,7 @@
 // Piece artwork. Plain candies are PNGs (reference/assets, scaled to 160 px in src/assets/candies);
 // specials draw their extras (stripes, wrapper) over the image with SVG. Fish and the dark spiral are SVG.
 // Match pops and the cannon are PNGs too (160 px copies in src/assets/fx), and so are the five
-// meringue swirl layers (alpha-trimmed 160 px copies in src/assets/blockers).
+// meringue swirl layers (alpha-trimmed, squared 160 px copies in src/assets/blockers).
 // Art that has no generated PNG yet (yellow and red candies and pops, jelly, honey, the gum machine,
 // bubblegum) uses the simple SVG placeholders in reference/assets/*.svg; swap the import for a PNG
 // copy once one is made.
@@ -58,9 +58,9 @@ export function SvgDefs() {
           <image key={name} id={`pop-${name}`} href={src} width="100" height="100" />
         ))}
         <image id="img-cannon" href={cannon} width="100" height="100" />
-        {/* Trimmed to the tile's edge (not square), so centre it in the same 90% box the old SVG used. */}
+        {/* Trimmed to the tile's edge and stretched to a square; fills the whole box (blockers sit tighter than candies). */}
         {SWIRLS.map((src, i) => (
-          <image key={i} id={`swirl-${i + 1}`} href={src} x="5" y="5" width="90" height="90" />
+          <image key={i} id={`swirl-${i + 1}`} href={src} width="100" height="100" />
         ))}
         {JELLY.map((src, i) => (
           <image key={i} id={`jelly-${i + 1}`} href={src} width="100" height="100" />
@@ -230,7 +230,7 @@ export function Blocker({ blocker }) {
   return (
     <div className="blocker">
       <svg viewBox="0 0 100 100">
-        <rect x="6" y="6" width="88" height="88" rx="18" fill="#17161d" />
+        <rect x="1" y="1" width="98" height="98" rx="18" fill="#17161d" />
         {[34, 25, 16].map((r) => (
           <rect key={r} x={50 - r} y={50 - r} width={r * 2} height={r * 2} rx={r / 2.4} fill="none" stroke="#4a4858" strokeWidth="3" />
         ))}
