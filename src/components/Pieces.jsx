@@ -1,5 +1,7 @@
 // Piece artwork. Plain candies are PNGs (reference/assets, scaled to 160 px in src/assets/candies);
-// specials draw their extras (stripes, wrapper) over the image with SVG. Fish and blockers are SVG.
+// specials draw their extras (stripes, wrapper) over the image with SVG. Fish and the dark spiral are SVG.
+// Match pops and the cannon are PNGs too (160 px copies in src/assets/fx), and so are the five
+// meringue swirl layers (alpha-trimmed 160 px copies in src/assets/blockers).
 // The images are inlined as data URIs and defined once in <SvgDefs>, so each candy is a <use> and
 // sim/capture.js still writes a self-contained page.
 import { PALETTE } from './palette.js';
@@ -7,8 +9,20 @@ import blue from '../assets/candies/candy-blue.png?inline';
 import orange from '../assets/candies/candy-orange.png?inline';
 import green from '../assets/candies/candy-green.png?inline';
 import purple from '../assets/candies/candy-purple.png?inline';
+import popBlue from '../assets/fx/fx-pop-blue.png?inline';
+import popOrange from '../assets/fx/fx-pop-orange.png?inline';
+import popGreen from '../assets/fx/fx-pop-green.png?inline';
+import popPurple from '../assets/fx/fx-pop-purple.png?inline';
+import cannon from '../assets/fx/cannon.png?inline';
+import swirl1 from '../assets/blockers/swirl-1.png?inline';
+import swirl2 from '../assets/blockers/swirl-2.png?inline';
+import swirl3 from '../assets/blockers/swirl-3.png?inline';
+import swirl4 from '../assets/blockers/swirl-4.png?inline';
+import swirl5 from '../assets/blockers/swirl-5.png?inline';
 
 const IMAGES = { blue, orange, green, purple };
+const POPS = { blue: popBlue, orange: popOrange, green: popGreen, purple: popPurple };
+const SWIRLS = [swirl1, swirl2, swirl3, swirl4, swirl5]; // index = layers - 1
 
 export function SvgDefs() {
   return (
@@ -23,6 +37,14 @@ export function SvgDefs() {
         ))}
         {Object.entries(IMAGES).map(([name, src]) => (
           <image key={name} id={`img-${name}`} href={src} width="100" height="100" />
+        ))}
+        {Object.entries(POPS).map(([name, src]) => (
+          <image key={name} id={`pop-${name}`} href={src} width="100" height="100" />
+        ))}
+        <image id="img-cannon" href={cannon} width="100" height="100" />
+        {/* Trimmed to the tile's edge (not square), so centre it in the same 90% box the old SVG used. */}
+        {SWIRLS.map((src, i) => (
+          <image key={i} id={`swirl-${i + 1}`} href={src} x="5" y="5" width="90" height="90" />
         ))}
         {/* The candy's own alpha, so stripes stay inside its silhouette. */}
         {Object.keys(IMAGES).map((name) => (
@@ -79,34 +101,30 @@ export function Candy({ candy }) {
   );
 }
 
-// Swirl shading by layer:
-// 1 = all white; 2 = top-right + bottom-left quarters red; 3 = all quarters red;
-// 4 = top-right + bottom-left a much deeper red; 5 = all quarters deeper red.
-const SWIRL_TONES = {
-  white: { fill: '#ffffff', edge: '#e6c8d1' },
-  red: { fill: '#f47592', edge: '#d14a6c' },
-  deep: { fill: '#c4153d', edge: '#86092a' },
-};
-const PETAL = 'M50 50 C40 34 46 13 66 9 C82 6 94 17 92 32 C90 46 73 54 50 50 Z';
-
-function quarterTones(layers) {
-  const diag = layers >= 4 ? 'deep' : layers >= 2 ? 'red' : 'white'; // top-right & bottom-left
-  const anti = layers >= 5 ? 'deep' : layers >= 3 ? 'red' : 'white'; // top-left & bottom-right
-  // SVG rotations are clockwise: 0 = top-right, 90 = bottom-right, 180 = bottom-left, 270 = top-left
-  return [[0, diag], [90, anti], [180, diag], [270, anti]];
+/** Sugar-crystal burst for a matched candy; a plain glow for a colour without art. */
+export function PopArt({ color }) {
+  if (!POPS[color]) return <div className="pop-glow" style={{ '--fx-color': PALETTE[color]?.[1] ?? '#ff9ab9' }} />;
+  return (
+    <svg viewBox="0 0 100 100">
+      <use href={`#pop-${color}`} />
+    </svg>
+  );
 }
 
+/** The candy cannon above a spawner column, its mouth at the bottom of its box. */
+export function CannonArt() {
+  return (
+    <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet">
+      <use href="#img-cannon" />
+    </svg>
+  );
+}
+
+// Meringue swirl, one image per layer count: 1 white, 2 half pink, 3 pink, 4 half cherry, 5 cherry.
 function SwirlArt({ layers }) {
   return (
     <svg viewBox="0 0 100 100">
-      <rect x="5" y="5" width="90" height="90" rx="22" fill="#fdf3f6" stroke="#e6c8d1" strokeWidth="2" />
-      {quarterTones(layers).map(([rot, tone]) => (
-        <g key={rot} transform={`rotate(${rot} 50 50)`}>
-          <path d={PETAL} fill={SWIRL_TONES[tone].fill} stroke={SWIRL_TONES[tone].edge} strokeWidth="2.5" strokeLinejoin="round" />
-          <path d="M62 17 C71 12 82 14 86 23" fill="none" stroke="rgba(255,255,255,0.75)" strokeWidth="4" strokeLinecap="round" />
-        </g>
-      ))}
-      <circle cx="50" cy="50" r="5" fill="#fff" stroke="#e6c8d1" strokeWidth="2" />
+      <use href={`#swirl-${Math.max(1, Math.min(layers, SWIRLS.length))}`} />
     </svg>
   );
 }
@@ -115,7 +133,7 @@ export function Blocker({ blocker }) {
   if (blocker.kind === 'swirl') {
     return (
       <div className="blocker" title={`${blocker.layers} layer${blocker.layers > 1 ? 's' : ''}`}>
-        <SwirlArt layers={Math.min(blocker.layers, 5)} />
+        <SwirlArt layers={blocker.layers} />
       </div>
     );
   }

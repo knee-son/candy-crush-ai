@@ -24,4 +24,4 @@ dist-ssr
 *.sw?
 
 # Generated asset review page
-reference/assets/contact-sheet.html
+reference/assets/gallery.html

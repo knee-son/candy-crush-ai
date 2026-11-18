@@ -83,6 +83,8 @@ const keys = new Set();
 frames.forEach((f) => f.cells.flat().forEach((c) => Array.isArray(c) && keys.add(c[1])));
 level.colors.forEach((col) => keys.add(`c:${col}:fish`)); // fish effects
 const pieces = {};
+level.colors.forEach((col) => (pieces[`pop:${col}`] = renderToStaticMarkup(h(Pieces.PopArt, { color: col }))));
+pieces.cannon = renderToStaticMarkup(h(Pieces.CannonArt));
 for (const k of keys) {
   const [t, a, b] = k.split(':');
   pieces[k] = renderToStaticMarkup(
@@ -206,7 +208,8 @@ const first = D.frames[0].cells, regions = {};
 first.forEach((row, y) => row.forEach((c, x) => { if (!c) return; const t = L.colType[x]; const r = (regions[t] ??= { x0: x, x1: x, y0: y, y1: y });
   r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x); r.y0 = Math.min(r.y0, y); r.y1 = Math.max(r.y1, y); }));
 Object.values(regions).forEach((r) => { const p = div('panel'); Object.assign(p.style, { left: lefts[r.x0] - 5 + 'px', top: r.y0 * CELL - 5 + 'px', width: lefts[r.x1] + CELL - lefts[r.x0] + 10 + 'px', height: (r.y1 - r.y0 + 1) * CELL + 10 + 'px' }); });
-L.spawners.forEach(([x, y]) => { const c = div('cannon'); Object.assign(c.style, { left: lefts[x] + 'px', width: CELL + 'px', height: CELL * 0.5 + 'px', top: (y - 0.5) * CELL + 'px' }); div('cannon-dot', c); });
+const cannons = {};
+L.spawners.forEach(([x, y]) => { const c = (cannons[x] = div('cannon')); Object.assign(c.style, { left: lefts[x] + 'px', width: CELL + 'px', height: CELL * 0.8 + 'px', top: (y - 0.72) * CELL + 'px' }); c.innerHTML = D.pieces.cannon; });
 first.forEach((row, y) => row.forEach((c, x) => { if (c) place(div('tile' + ((x + y) % 2 ? ' odd' : '')), x, y); }));
 const blockerLayer = div('blocker-layer');
 const candyLayer = div('candy-layer'); candyLayer.style.width = boardW + 'px'; candyLayer.style.height = boardH + 'px';
@@ -253,7 +256,14 @@ function render(f, animate) {
 function effect(e) {
   if (e.type === 'create') return;
   let el;
-  if (e.type === 'beam') {
+  if (e.type === 'spawn') {
+    const c = cannons[e.x];
+    if (c) { c.classList.remove('firing'); void c.offsetWidth; c.classList.add('firing'); } // restart the recoil
+    el = div('fx spawn-flash', fxLayer);
+    Object.assign(el.style, { left: lefts[e.x] - CELL * 0.4 + 'px', top: e.y * CELL - CELL * 0.9 + 'px', width: CELL * 1.8 + 'px', height: CELL * 1.8 + 'px' });
+    el.style.setProperty('--fx-color', D.swatch[e.color] || '#ff9ab9');
+    div('spawn-rays', el); div('spawn-core', el);
+  } else if (e.type === 'beam') {
     el = div('fx beam-' + e.dir, fxLayer);
     if (e.dir === 'h') Object.assign(el.style, { left: lefts[e.from] + 'px', top: e.y * CELL + 'px', width: lefts[e.to] + CELL - lefts[e.from] + 'px', height: CELL + 'px' });
     else Object.assign(el.style, { left: lefts[e.x] + 'px', top: e.from * CELL + 'px', width: CELL + 'px', height: (e.to - e.from + 1) * CELL + 'px' });
@@ -264,6 +274,8 @@ function effect(e) {
   } else if (e.type === 'blast') {
     const r = e.r || 0.6; el = div('fx blast', fxLayer);
     Object.assign(el.style, { left: lefts[e.x] + CELL / 2 - CELL * (r + 0.5) + 'px', top: e.y * CELL + CELL / 2 - CELL * (r + 0.5) + 'px', width: CELL * (2 * r + 1) + 'px', height: CELL * (2 * r + 1) + 'px' });
+  } else if (e.type === 'pop') {
+    el = div('fx pop-img', fxLayer); place(el, e.x, e.y); el.innerHTML = D.pieces['pop:' + e.color] || '';
   } else {
     el = div('fx ' + (e.type === 'layer' ? 'chip' : 'pop'), fxLayer); place(el, e.x, e.y);
     el.style.setProperty('--fx-color', e.color ? D.swatch[e.color] : '#ff9ab9');

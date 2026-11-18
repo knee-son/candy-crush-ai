@@ -4,7 +4,7 @@ import { swapCells } from '../game/engine.js';
 import { makeRng } from '../game/rng.js';
 import { legalActions, reset, step } from '../game/sim.js';
 import { BOT_SEED_SALT, POLICIES } from '../ai/bots.js';
-import { Blocker, Candy, SvgDefs, SwirlIcon } from './Pieces.jsx';
+import { Blocker, Candy, CannonArt, PopArt, SvgDefs, SwirlIcon } from './Pieces.jsx';
 import { CANDY_SWATCH } from './palette.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,6 +59,7 @@ export default function Game({ levelJson, onRestart, bot = null }) {
   const [selected, setSelected] = useState(null);
   const [effects, setEffects] = useState([]);
   const [toast, setToast] = useState(null);
+  const [cannonShots, setCannonShots] = useState({}); // column → shots fired; a new key restarts the recoil animation
   const cell = useCellSize(level, bot ? 46 : 0);
 
   // ----- layout -----
@@ -96,6 +97,14 @@ export default function Game({ levelJson, onRestart, bot = null }) {
       .filter((e) => e.type !== 'create')
       .map((e) => ({ ...e, id: effectId++ }));
     if (!fx.length) return;
+    const shots = fx.filter((e) => e.type === 'spawn');
+    if (shots.length) {
+      setCannonShots((cur) => {
+        const next = { ...cur };
+        shots.forEach((e) => (next[e.x] = (next[e.x] ?? 0) + 1));
+        return next;
+      });
+    }
     setEffects((cur) => [...cur, ...fx]);
     const ids = new Set(fx.map((f) => f.id));
     setTimeout(() => setEffects((cur) => cur.filter((f) => !ids.has(f.id))), 550);
@@ -288,8 +297,11 @@ export default function Game({ levelJson, onRestart, bot = null }) {
           ))}
 
           {[...level.spawners].map(([x, s]) => (
-            <div key={`cannon-${x}`} className="cannon" style={{ left: lefts[x], width: cell, height: cell * 0.5, top: (s.y - 0.5) * cell }}>
-              <span className="cannon-dot" />
+            <div
+              key={`cannon-${x}-${cannonShots[x] ?? 0}`}
+              className={`cannon ${cannonShots[x] ? 'firing' : ''}`}
+              style={{ left: lefts[x], width: cell, height: cell * 0.8, top: (s.y - 0.72) * cell }}>
+              <CannonArt />
             </div>
           ))}
 
@@ -361,6 +373,26 @@ export default function Game({ levelJson, onRestart, bot = null }) {
                   className="fx blast"
                   style={{ left: lefts[f.x] + cell / 2 - cell * (r + 0.5), top: f.y * cell + cell / 2 - cell * (r + 0.5), width: cell * (2 * r + 1), height: cell * (2 * r + 1) }}
                 />
+              );
+            }
+            if (f.type === 'spawn') {
+              // Peppermint flash at the cannon's mouth (the top edge of its column's first cell).
+              return (
+                <div
+                  key={f.id}
+                  className="fx spawn-flash"
+                  style={{ left: lefts[f.x] - cell * 0.4, top: f.y * cell - cell * 0.9, width: cell * 1.8, height: cell * 1.8, '--fx-color': CANDY_SWATCH[f.color] ?? '#ff9ab9' }}
+                >
+                  <div className="spawn-rays" />
+                  <div className="spawn-core" />
+                </div>
+              );
+            }
+            if (f.type === 'pop') {
+              return (
+                <div key={f.id} className="fx pop-img" style={pos(f.x, f.y)}>
+                  <PopArt color={f.color} />
+                </div>
               );
             }
             return (

@@ -4,10 +4,11 @@ A React + Vite match-3 game. Each level is its own file in `reference/levels/`; 
 
 ## Run
 
-Node is a portable install at `%USERPROFILE%\tools\node` (no admin rights on this machine). Add it to PATH for the session, then:
+Node is a portable install at `%USERPROFILE%\tools\node` (no admin rights on this machine). Add it to PATH for the session and allow scripts for that shell only (PowerShell blocks `npm.ps1` otherwise; the setting resets when the window closes), then:
 
 ```powershell
 $env:Path = "$env:USERPROFILE\tools\node;$env:Path"
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 npm install
 npm run dev
 ```
@@ -26,7 +27,7 @@ npm run dev
 - `src/components/Game.jsx` – input, HUD and side panel (objective, seed); calls `sim.step` and animates the returned frames
 - `src/pages/MLOps.jsx` – pipeline status, policy evaluation (runs in a Web Worker), environment facts, run history, model registry
 - `src/ai/bots.js` – baseline policies (random, greedy one-step) and `playGame`; `src/ai/eval.worker.js` runs them off the main thread
-- `src/components/Pieces.jsx` – SVG candies and blockers; `palette.js` – candy colours
+- `src/components/Pieces.jsx` – piece art: PNG candies, pops, cannon and swirl blockers (from `src/assets/`), SVG for specials and the dark spiral; `palette.js` – candy colours
 
 ## Game settings
 

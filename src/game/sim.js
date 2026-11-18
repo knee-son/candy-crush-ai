@@ -86,8 +86,9 @@ export function cascade(state, cells, opts = {}) {
     score += r.score * Math.min(combo, 4);
     goalLeft = Math.max(0, goalLeft - r.swirlLayers);
     frames.push({ cells: r.cells, score, goalLeft, events: r.events, delay: DELAY.resolve });
-    ({ cells: cur, stripedOwed } = applyGravity(r.cells, level, rng, stripedOwed));
-    frames.push({ cells: cur, delay: DELAY.gravity });
+    const g = applyGravity(r.cells, level, rng, stripedOwed);
+    ({ cells: cur, stripedOwed } = g);
+    frames.push({ cells: cur, events: g.events.length ? g.events : undefined, delay: DELAY.gravity });
   }
   if (combo >= 3) frames.push({ toast: combo >= 5 ? 'Sweet!' : 'Nice!', delay: 0 });
   if (goalLeft > 0 && !hasMove(cur)) {

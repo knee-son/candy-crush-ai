@@ -112,17 +112,38 @@
 .tile { position: absolute; background: rgba(255, 255, 255, 0.04); }
 .tile.odd { background: rgba(255, 255, 255, 0.09); }
 
-.cannon {
-  position: absolute;
-  background: linear-gradient(180deg, #48c6c6, #1d7f8c);
-  border-radius: 40% 40% 8px 8px;
-  border: 2px solid #135862;
-  display: flex; align-items: center; justify-content: center;
+.cannon { position: absolute; pointer-events: none; z-index: 1; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4)); }
+.cannon svg { width: 100%; height: 100%; display: block; }
+/* Striped candy fired: squash up, kick down, settle, with a brief glow. */
+.cannon.firing { transform-origin: 50% 0; animation: cannon-fire 0.5s cubic-bezier(0.3, 0.7, 0.4, 1); }
+@keyframes cannon-fire {
+  0% { transform: none; }
+  18% { transform: translateY(-8%) scale(1.12, 0.8); filter: drop-shadow(0 0 6px #fff) brightness(1.35); }
+  42% { transform: translateY(10%) scale(0.9, 1.14); filter: drop-shadow(0 0 4px #fff) brightness(1.15); }
+  70% { transform: translateY(-2%) scale(1.03, 0.97); }
+  100% { transform: none; }
 }
-.cannon-dot {
-  width: 40%; height: 70%; border-radius: 50%;
-  background: repeating-linear-gradient(90deg, #fff 0 3px, #d6338a 3px 6px);
-  box-shadow: 0 0 0 2px #fff;
+.spawn-flash { z-index: 2; }
+.spawn-rays, .spawn-core { position: absolute; inset: 0; border-radius: 50%; }
+/* Peppermint ring of white and candy-coloured rays, spinning outward from the mouth. */
+.spawn-rays {
+  background: repeating-conic-gradient(#fff 0 12deg, var(--fx-color) 12deg 24deg);
+  -webkit-mask: radial-gradient(circle, transparent 0 22%, #000 30% 48%, transparent 70%);
+  mask: radial-gradient(circle, transparent 0 22%, #000 30% 48%, transparent 70%);
+  animation: spawn-rays 0.5s ease-out forwards;
+}
+.spawn-core {
+  background: radial-gradient(circle, #fff 0 14%, var(--fx-color) 30%, transparent 55%);
+  animation: spawn-core 0.4s ease-out forwards;
+}
+@keyframes spawn-rays {
+  from { transform: scale(0.3) rotate(0deg); opacity: 1; }
+  to { transform: scale(1.15) rotate(120deg); opacity: 0; }
+}
+@keyframes spawn-core {
+  0% { transform: scale(0.2); opacity: 1; }
+  40% { transform: scale(0.9); opacity: 1; }
+  100% { transform: scale(1.1); opacity: 0; }
 }
 
 .piece { position: absolute; padding: 3px; }
@@ -172,6 +193,15 @@
   border-radius: 50%;
   background: radial-gradient(circle, #fff 0 20%, var(--fx-color) 45%, transparent 70%);
   animation: pop 0.4s ease-out forwards;
+}
+/* Image pop: the burst art has wide margins, so it starts small and overshoots the cell. */
+.pop-img { animation: pop-img 0.45s ease-out forwards; }
+.pop-img svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.pop-glow { width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(circle, #fff 0 20%, var(--fx-color) 45%, transparent 70%); }
+@keyframes pop-img {
+  0% { transform: scale(0.5) rotate(0deg); opacity: 1; }
+  60% { opacity: 1; }
+  100% { transform: scale(1.8) rotate(25deg); opacity: 0; }
 }
 @keyframes pop { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 .chip {

@@ -360,6 +360,7 @@ export function randomCandy(level, striped, rng = Math.random) {
  * A cannon that drops only striped candies always drops them. Cannons that drop both share a quota:
  * `stripedOwed` striped candies are placed on randomly chosen new cells from those cannons, and whatever
  * could not be placed (no such cell refilled) is returned as `stripedOwed` for the next refill.
+ * `events` holds a `spawn` event per cannon that dropped a striped candy, for the cannon animation.
  */
 export function applyGravity(inputCells, level, rng = Math.random, stripedOwed = 0) {
   const cells = cloneCells(inputCells);
@@ -397,11 +398,16 @@ export function applyGravity(inputCells, level, rng = Math.random, stripedOwed =
     [mixed[i], mixed[r]] = [mixed[r], mixed[i]];
     mixed[i].striped = true;
   }
+  const events = []; // one { type: 'spawn' } per cannon that fired a striped candy (for the UI only)
   for (const t of slots) {
     const striped = t.striped || (t.spawner.striped && !t.spawner.normal);
-    cells[t.y][t.x].candy = { ...randomCandy(level, striped, rng), drop: t.drop };
+    const candy = randomCandy(level, striped, rng);
+    cells[t.y][t.x].candy = { ...candy, drop: t.drop };
+    if (striped && !events.some((e) => e.x === t.x)) {
+      events.push({ type: 'spawn', x: t.x, y: t.spawner.y, color: candy.color, special: candy.special });
+    }
   }
-  return { cells, moved, stripedOwed: stripedOwed - placed };
+  return { cells, moved, stripedOwed: stripedOwed - placed, events };
 }
 
 /**

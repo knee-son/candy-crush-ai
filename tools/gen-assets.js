@@ -4,12 +4,12 @@
 // The README is the only copy of the prompts: this script reads its tables, expands the
 // <color> rows, joins each prompt with the style block and negative prompt, and calls the
 // API. Files that already exist are skipped, so re-running fills gaps; delete a file to
-// remake it. Afterwards it writes reference/assets/contact-sheet.html for reviewing.
+// remake it. Afterwards it writes reference/assets/gallery.html for reviewing.
 //
 //   node tools/gen-assets.js --dry-run          list every job and its full prompt, no API calls
 //   node tools/gen-assets.js                    generate everything that is missing
 //   node tools/gen-assets.js --only candy-blue  only jobs whose file name contains this text
-//   node tools/gen-assets.js --sheet            just rebuild the contact sheet
+//   node tools/gen-assets.js --gallery          just rebuild the gallery
 //
 // Options: --model <id> (default gpt-image-1.5), --quality low|medium|high (default high),
 //          --candidates <n> (versions of the first candy to choose from, default 4),
@@ -25,7 +25,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIR = path.join(ROOT, 'reference', 'assets')
 const README = path.join(DIR, 'README.md')
 const LOG = path.join(DIR, 'generated.json')
-const SHEET = path.join(DIR, 'contact-sheet.html')
+const GALLERY = path.join(DIR, 'gallery.html')
 const FIRST = 'candy-blue.png' // the style reference everything else is matched to
 
 // ---------- options ----------
@@ -33,7 +33,7 @@ const FIRST = 'candy-blue.png' // the style reference everything else is matched
 function parseArgs(argv) {
   const opts = {
     model: 'gpt-image-1.5', quality: 'high', candidates: 4, concurrency: 3,
-    only: null, dryRun: false, force: false, sheetOnly: false,
+    only: null, dryRun: false, force: false, galleryOnly: false,
   }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -49,7 +49,7 @@ function parseArgs(argv) {
     else if (a === '--only') opts.only = next()
     else if (a === '--dry-run') opts.dryRun = true
     else if (a === '--force') opts.force = true
-    else if (a === '--sheet') opts.sheetOnly = true
+    else if (a === '--gallery' || a === '--sheet') opts.galleryOnly = true
     else if (a === '--help' || a === '-h') {
       console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 19).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
       process.exit(0)
@@ -280,7 +280,7 @@ async function generate(jobs, opts) {
       images.forEach((buf, i) => fs.writeFileSync(path.join(DIR, `${stem}.cand-${i + 1}.png`), buf))
       log[FIRST] = { prompt: first.prompt, refs: [], model: opts.model, quality: opts.quality, at: new Date().toISOString() }
       fs.writeFileSync(LOG, JSON.stringify(log, null, 2) + '\n')
-      console.log(`\nOpen reference/assets/contact-sheet.html, rename the best candidate to ${FIRST}, delete the rest, and run again.`)
+      console.log(`\nOpen reference/assets/gallery.html, rename the best candidate to ${FIRST}, delete the rest, and run again.`)
     }
     return
   }
@@ -318,13 +318,13 @@ async function generate(jobs, opts) {
   if (failed.size) process.exitCode = 1
 }
 
-// ---------- contact sheet ----------
+// ---------- gallery ----------
 
 function escapeHtml(s) {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 }
 
-function writeSheet(jobs) {
+function writeGallery(jobs) {
   const files = new Set(fs.readdirSync(DIR))
   const stamp = (f) => Math.round(fs.statSync(path.join(DIR, f)).mtimeMs)
   const candidates = [...files].filter((f) => /\.cand-\d+\.png$/.test(f)).sort()
@@ -370,7 +370,7 @@ function writeSheet(jobs) {
   }
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Asset Contact Sheet</title>
+<title>Asset Gallery</title>
 <style>
   :root { --bg: #1b1838; --panel: #282452; --cell-a: #312c63; --cell-b: #221f48; --text: #eee9ff; --muted: #a59fcf; --accent: #7fe0c8; }
   body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
@@ -409,7 +409,7 @@ function writeSheet(jobs) {
   .section-head h2 { margin: 0; }
 </style></head>
 <body>
-<h1>Asset contact sheet</h1>
+<h1>Asset gallery</h1>
 ${meter(done, jobs.length, 'Overall progress')}
 <div class="bar"><span>${done} of ${jobs.length} made. Click a card to flip it to its prompt. Small previews are 64 and 48 px.</span>
   <label><input type="checkbox" onchange="document.body.classList.toggle('grey', this.checked)"> Greyscale (shape test)</label>
@@ -447,8 +447,8 @@ ${sections.map(section).join('\n')}
 </script>
 </body></html>
 `
-  fs.writeFileSync(SHEET, html)
-  console.log(`Contact sheet: ${path.relative(ROOT, SHEET)} (${done}/${jobs.length} made)`)
+  fs.writeFileSync(GALLERY, html)
+  console.log(`Gallery: ${path.relative(ROOT, GALLERY)} (${done}/${jobs.length} made)`)
 }
 
 // ---------- main ----------
@@ -465,8 +465,8 @@ async function main() {
     console.log(`\n${jobs.length} job(s).`)
     return
   }
-  if (!opts.sheetOnly) await generate(jobs, opts)
-  writeSheet(all)
+  if (!opts.galleryOnly) await generate(jobs, opts)
+  writeGallery(all)
 }
 
 main().catch((e) => {

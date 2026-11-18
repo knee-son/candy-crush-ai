@@ -10,9 +10,9 @@ Each asset keeps the game's current shape language (each colour has its own silh
 
 1. Put your key in `.env.local` in the repo root (gitignored): `OPENAI_API_KEY=sk-...`. This is an OpenAI API key, billed per image, not a ChatGPT subscription.
 2. `node tools/gen-assets.js --dry-run` prints every job with its full prompt and reference images. It does not call the API.
-3. `node tools/gen-assets.js` makes 4 candidates, `candy-blue.cand-1.png` to `-4.png`. Open `contact-sheet.html`, rename the best one to `candy-blue.png`, and delete the rest.
+3. `node tools/gen-assets.js` makes 4 candidates, `candy-blue.cand-1.png` to `-4.png`. Open `gallery.html`, rename the best one to `candy-blue.png`, and delete the rest.
 4. Run it again and it makes the other 46. Each job runs once its reference images exist (see the dry run): specials use their base candy, swirls 2–5 use swirl 1, and everything else uses `candy-blue.png` as a style reference.
-5. Review `contact-sheet.html`. It shows every asset at full size and at 64 and 48 px, with switches for greyscale and a light backdrop. Delete any file you don't like and run again; only missing files are remade. `--only <text>` limits the run to matching file names, and `--force` remakes files that already exist.
+5. Review `gallery.html`. It shows every asset at full size and at 64 and 48 px, with switches for greyscale and a light backdrop. Delete any file you don't like and run again; only missing files are remade. `--only <text>` limits the run to matching file names, and `--force` remakes files that already exist.
 
 Other options: `--model` (default `gpt-image-1.5`; it must support transparent backgrounds), `--quality low|medium|high`, `--candidates <n>`, `--concurrency <n>`. `generated.json` records the prompt, references and model used for each file. The API cannot make 1920×1080, so the backgrounds come out at 1536×1024 and 1024×1536. Scale them with CSS `background-size: cover`.
 
@@ -134,11 +134,11 @@ Make `swirl-1.png` first, then make 2–5 with image-to-image from it at low str
 - [ ] `candy-orb.png`
 
 **Blockers (6)**
-- [ ] `swirl-1.png`
-- [ ] `swirl-2.png`
-- [ ] `swirl-3.png`
-- [ ] `swirl-4.png`
-- [ ] `swirl-5.png`
+- [x] `swirl-1.png`
+- [x] `swirl-2.png`
+- [x] `swirl-3.png`
+- [x] `swirl-4.png`
+- [x] `swirl-5.png`
 - [ ] `dark-spiral.png`
 
 **Board and scene (6)**
