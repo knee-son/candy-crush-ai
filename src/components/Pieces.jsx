@@ -1,5 +1,6 @@
 // Piece artwork. Plain candies are PNGs (reference/assets, scaled to 160 px in src/assets/candies);
-// specials draw their extras (stripes, wrapper) over the image with SVG. Fish and the dark spiral are SVG.
+// specials draw their extras (stripes, wrapper) over the image with SVG. Wrapped blue, orange, green
+// and purple have their own PNGs (candy-<color>-wrap.png). Fish and the dark spiral are SVG.
 // Match pops and the cannon are PNGs too (160 px copies in src/assets/fx), and so are the five
 // meringue swirl layers (alpha-trimmed, squared 160 px copies in src/assets/blockers).
 // Art that has no generated PNG yet (yellow and red candies and pops, jelly, honey, the gum machine,
@@ -12,6 +13,10 @@ import blue from '../assets/candies/candy-blue.png?inline';
 import orange from '../assets/candies/candy-orange.png?inline';
 import green from '../assets/candies/candy-green.png?inline';
 import purple from '../assets/candies/candy-purple.png?inline';
+import wrapBlue from '../assets/candies/candy-blue-wrap.png?inline';
+import wrapOrange from '../assets/candies/candy-orange-wrap.png?inline';
+import wrapGreen from '../assets/candies/candy-green-wrap.png?inline';
+import wrapPurple from '../assets/candies/candy-purple-wrap.png?inline';
 import yellow from '../../reference/assets/candy-yellow.svg?inline';
 import red from '../../reference/assets/candy-red.svg?inline';
 import popBlue from '../assets/fx/fx-pop-blue.png?inline';
@@ -35,6 +40,8 @@ import gumMachine from '../../reference/assets/gum-machine.svg?inline';
 import bubblegum from '../../reference/assets/bubblegum.svg?inline';
 
 const IMAGES = { blue, orange, green, purple, yellow, red };
+// Wrapped candies with their own art; other colours draw the wrapper over the plain candy.
+const WRAPS = { blue: wrapBlue, orange: wrapOrange, green: wrapGreen, purple: wrapPurple };
 const POPS = { blue: popBlue, orange: popOrange, green: popGreen, purple: popPurple, yellow: popYellow, red: popRed };
 const SWIRLS = [swirl1, swirl2, swirl3, swirl4, swirl5]; // index = layers - 1
 const JELLY = [jelly1, jelly2];
@@ -56,6 +63,9 @@ export function SvgDefs() {
         ))}
         {Object.entries(POPS).map(([name, src]) => (
           <image key={name} id={`pop-${name}`} href={src} width="100" height="100" />
+        ))}
+        {Object.entries(WRAPS).map(([name, src]) => (
+          <image key={name} id={`wrap-${name}`} href={src} width="100" height="100" />
         ))}
         <image id="img-cannon" href={cannon} width="100" height="100" />
         {/* Trimmed to the tile's edge and stretched to a square; fills the whole box (blockers sit tighter than candies). */}
@@ -112,6 +122,13 @@ export function Candy({ candy }) {
     );
   }
   const wrapped = special === 'wrap' || special === 'armed';
+  if (wrapped && WRAPS[color]) {
+    return (
+      <svg viewBox="0 0 100 100" className={`candy-svg ${special === 'armed' ? 'armed' : ''}`}>
+        <use href={`#wrap-${color}`} />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 100 100" className={`candy-svg ${special === 'armed' ? 'armed' : ''}`}>
       {wrapped && <rect x="4" y="4" width="92" height="92" rx="22" className="wrap-paper" />}

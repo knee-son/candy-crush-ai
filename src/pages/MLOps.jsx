@@ -66,7 +66,7 @@ function summarize(results, goal) {
 const pct = (x, d = 0) => `${(x * 100).toFixed(d)}%`;
 const fmt = (x) => Math.round(x).toLocaleString();
 
-export default function MLOps({ levelJson }) {
+export default function MLOps({ levelJson, levels = [] }) {
   const level = useMemo(() => buildLevel(levelJson), [levelJson]);
   const goalText = level.objectives.map((o) => `${o.count} ${GOAL_LABELS[o.kind]}`).join(' + ');
   const env = useMemo(() => {
@@ -167,6 +167,15 @@ export default function MLOps({ levelJson }) {
           </div>
 
           <div className="controls">
+            <label className="field">
+              <span>Level</span>
+              {/* Changing the level goes through the route, so the whole app (and Play) follows it. */}
+              <select value={level.number} onChange={(e) => { window.location.hash = `#/mlops?level=${e.target.value}`; }} disabled={run?.running}>
+                {levels.map((l) => (
+                  <option key={l.id} value={l.id}>Level {l.id}{l.source?.theme ? ` · ${l.source.theme}` : ''}</option>
+                ))}
+              </select>
+            </label>
             <label className="field">
               <span>Policy</span>
               <select value={policy} onChange={(e) => setPolicy(e.target.value)} disabled={run?.running}>

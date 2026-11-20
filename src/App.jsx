@@ -60,7 +60,7 @@ export default function App() {
     return { policy, seed: Number(seed) };
   }, [botKey]);
 
-  const tabHref = (id) => (id === 'play' ? `#/play?level=${levelJson.id}` : `#/${id}`);
+  const tabHref = (id) => (id === 'levels' ? '#/levels' : `#/${id}?level=${levelJson.id}`);
 
   return (
     <div className="app">
@@ -97,7 +97,7 @@ export default function App() {
       {visited.has('mlops') && (
         <div className="page page-mlops" hidden={page !== 'mlops'}>
           {/* Keyed by level: switching levels stops a running evaluation and starts the page fresh. */}
-          <MLOps key={levelJson.id} levelJson={levelJson} />
+          <MLOps key={levelJson.id} levelJson={levelJson} levels={LEVELS} />
         </div>
       )}
     </div>

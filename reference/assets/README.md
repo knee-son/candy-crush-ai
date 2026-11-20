@@ -133,22 +133,22 @@ Jelly sits under a cell's contents and honey over them, so both must stay see-th
 **Specials (31)**
 - [ ] `candy-blue-h.png`
 - [ ] `candy-blue-v.png`
-- [ ] `candy-blue-wrap.png`
+- [x] `candy-blue-wrap.png`
 - [ ] `candy-blue-armed.png`
 - [ ] `candy-blue-fish.png`
 - [ ] `candy-orange-h.png`
 - [ ] `candy-orange-v.png`
-- [ ] `candy-orange-wrap.png`
+- [x] `candy-orange-wrap.png`
 - [ ] `candy-orange-armed.png`
 - [ ] `candy-orange-fish.png`
 - [ ] `candy-green-h.png`
 - [ ] `candy-green-v.png`
-- [ ] `candy-green-wrap.png`
+- [x] `candy-green-wrap.png`
 - [ ] `candy-green-armed.png`
 - [ ] `candy-green-fish.png`
 - [ ] `candy-purple-h.png`
 - [ ] `candy-purple-v.png`
-- [ ] `candy-purple-wrap.png`
+- [x] `candy-purple-wrap.png`
 - [ ] `candy-purple-armed.png`
 - [ ] `candy-purple-fish.png`
 - [ ] `candy-yellow-h.png`
